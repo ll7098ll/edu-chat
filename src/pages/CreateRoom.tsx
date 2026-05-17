@@ -98,7 +98,6 @@ export function CreateRoom() {
       ? draft.goals.map(g => ({ id: g.id, text: g.text, description: g.description ?? "" }))
       : [{ id: crypto.randomUUID(), text: draft?.goalText ?? "", description: "" }]
   );
-  const goalText = goals.map(g => g.text).join(", "); // backward compat for draft save
   const [lessonFlow, setLessonFlow] = useState(draft?.lessonFlow ?? "");
   const [bannedWordsInput, setBannedWordsInput] = useState(draft?.bannedWordsInput ?? "");
   const [timerMinutes, setTimerMinutes] = useState<number | null>(draft?.timerMinutes ?? null);
@@ -619,7 +618,7 @@ export function CreateRoom() {
                     <div>
                       <strong>학습목표:</strong>
                       <ul className="mt-1 space-y-1 pl-4">
-                        {goals.filter(g => g.text.trim()).map((g, i) => (
+                        {goals.filter(g => g.text.trim()).map((g) => (
                           <li key={g.id} className="text-sm list-disc">
                             {g.text}
                             {g.description && <span className="text-xs text-muted-foreground"> — {g.description}</span>}

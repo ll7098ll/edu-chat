@@ -91,7 +91,7 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     await MessageRepository.incrementStudentStats(roomId, studentId);
 
     // 4. Gemini conversation history
-    const conversationHistory: { role: string; parts: { text: string }[] }[] = messages.map((m) => {
+    const conversationHistory: any[] = messages.map((m) => {
       const role = m.role === "assistant" ? "model" : "user";
       const text = m.role === "system"
         ? `[SYSTEM MESSAGE / INSTRUCTION TO AI]: ${m.content}`

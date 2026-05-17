@@ -85,6 +85,7 @@ export function NotificationCenter({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
+      {/* @ts-ignore */}
       <DialogTrigger asChild>
         <Button
           variant="outline"
