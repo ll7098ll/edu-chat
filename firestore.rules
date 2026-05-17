@@ -1,0 +1,54 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 기본적으로 모든 접근 차단
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 1. 교사 정보
+    match /teachers/{teacherId} {
+      // 교사 본인만 읽기/쓰기 가능
+      allow read, write: if request.auth != null && request.auth.uid == teacherId;
+    }
+
+    // 2. 방 (Rooms)
+    match /rooms/{roomId} {
+      // 누구나(인증 여부 무관) 방 코드로 조회하여 입장 가능
+      allow read: if true;
+      // 생성은 교사 권한이 있는 경우(로그인 상태)
+      allow create: if request.auth != null;
+      // 수정: 방 생성 교사 또는 stats 필드만 업데이트하는 경우 허용
+      allow update: if (request.auth != null && request.auth.uid == resource.data.teacherId) || 
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stats']);
+      allow delete: if request.auth != null && request.auth.uid == resource.data.teacherId;
+
+      // 서브컬렉션: 학생 (Students)
+      match /students/{studentId} {
+        // 읽기: 인증된 사용자 (교사 또는 해당 학생)
+        allow read: if request.auth != null;
+        // 생성: 인증된 사용자이며, 자신의 studentId로만 생성 가능
+        allow create: if request.auth != null && request.auth.uid == studentId;
+        // 수정: 본인 또는 방 소유 교사만 가능
+        allow update: if request.auth != null && 
+                        (request.auth.uid == studentId || 
+                         request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId);
+        // 삭제: 방 소유 교사만
+        allow delete: if request.auth != null && request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId;
+      }
+
+      // 서브컬렉션: 메시지 (Messages)
+      match /messages/{messageId} {
+        // 읽기: 인증된 사용자
+        allow read: if request.auth != null;
+        // 생성: 인증된 사용자만 메시지 작성 가능
+        allow create: if request.auth != null;
+        // 수정: 인증된 사용자만 (reaction 등 업데이트)
+        allow update: if request.auth != null;
+        // 삭제 불가 (보존 원칙)
+        allow delete: if false;
+      }
+    }
+  }
+}
