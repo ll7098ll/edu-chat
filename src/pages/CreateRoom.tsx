@@ -133,7 +133,7 @@ export function CreateRoom() {
     RoomDraftCaretaker.save({
       step, title, subject, gradeLevel, schoolLevel,
       goalText: goals[0]?.text ?? "", lessonFlow,
-      goals: goals.map(g => ({ id: g.id, text: g.text, description: g.description || undefined })),
+      goals: goals.map(g => ({ id: g.id, text: g.text, description: g.description || "" })),
       bannedWordsInput, timerMinutes, allowHints, maxStudents, persona, customPrompt,
     });
   }, [step, title, subject, gradeLevel, schoolLevel, goals, lessonFlow, bannedWordsInput, timerMinutes, allowHints, maxStudents, persona, customPrompt]);
@@ -160,7 +160,7 @@ export function CreateRoom() {
             .map(g => ({
               id: g.id,
               text: g.text.trim(),
-              description: g.description.trim() || lessonFlow.trim() || undefined,
+              description: g.description.trim() || lessonFlow.trim() || "",
             })),
           bannedWords,
           timerMinutes,
@@ -173,7 +173,8 @@ export function CreateRoom() {
 
       RoomDraftCaretaker.clear();
       navigate(`/monitor/${roomId}`);
-    } catch {
+    } catch (err) {
+      console.error("Room creation error:", err);
       setError("수업 생성에 실패했습니다. 다시 시도해주세요.");
     }
   };
