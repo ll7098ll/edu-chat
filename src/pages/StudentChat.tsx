@@ -302,7 +302,7 @@ export function StudentChat() {
                     <img src={URL.createObjectURL(imageFile)} alt="미리보기" className="h-20 w-20 object-cover rounded-xl border-2 border-primary/20 shadow-sm" />
                     <button
                       onClick={() => setImageFile(null)}
-                      className="absolute -top-2 -right-2 bg-destructive text-white rounded-full p-1 shadow-md hover:bg-destructive/90 transition-transform hover:scale-110"
+                      className="absolute -top-2 -right-2 bg-destructive text-white rounded-full p-1 shadow-md hover:bg-destructive/90 transition-colors"
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -310,7 +310,7 @@ export function StudentChat() {
                 )}
                 
                 <div className="flex items-end gap-2">
-                  <label className="cursor-pointer inline-flex items-center justify-center shrink-0 h-12 w-12 rounded-2xl border border-border/50 bg-background hover:bg-muted text-muted-foreground transition-all hover:scale-105">
+                  <label className="cursor-pointer inline-flex items-center justify-center shrink-0 h-12 w-12 rounded-2xl border border-border/50 bg-background hover:bg-muted text-muted-foreground transition-colors">
                     <input type="file" accept="image/*" className="hidden" onChange={(e) => {
                       if (e.target.files && e.target.files[0]) setImageFile(e.target.files[0]);
                       e.target.value = '';

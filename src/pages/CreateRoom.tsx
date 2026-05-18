@@ -303,7 +303,7 @@ export function CreateRoom() {
                           <Badge
                             key={g}
                             variant={gradeLevel === fullLabel ? "default" : "outline"}
-                            className={`cursor-pointer transition-all text-[15px] font-medium px-4 py-2.5 rounded-xl hover:scale-105 hover:shadow-md ${
+                            className={`cursor-pointer transition-all text-[15px] font-medium px-4 py-2.5 rounded-xl hover:shadow-md ${
                               gradeLevel === fullLabel
                                 ? "gradient-bg border-0 text-white"
                                 : "hover:border-primary/30"
@@ -329,7 +329,7 @@ export function CreateRoom() {
                         <Badge
                           key={s}
                           variant={subject === s ? "default" : "outline"}
-                          className={`cursor-pointer transition-all text-[15px] font-medium px-4 py-2.5 rounded-xl hover:scale-105 hover:shadow-md ${
+                          className={`cursor-pointer transition-all text-[15px] font-medium px-4 py-2.5 rounded-xl hover:shadow-md ${
                             subject === s
                               ? "gradient-bg border-0 text-white"
                               : "hover:border-primary/30"

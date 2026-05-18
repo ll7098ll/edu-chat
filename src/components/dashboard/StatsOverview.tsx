@@ -30,7 +30,6 @@ export function StatsOverview({ stats, className = "" }: StatsOverviewProps) {
             rounded-3xl border border-border/50
             glass
             p-5 flex flex-col gap-4
-            hover-lift
             animate-fade-slide-up
           "
           style={{ animationDelay: `${i * 80}ms` }}

@@ -234,6 +234,7 @@ export function MonitorRoom() {
   
   const [teacherMessage, setTeacherMessage] = useState("");
   const [wcTick, setWcTick] = useState(0);
+  const detailChatRef = useRef<HTMLDivElement>(null);
 
   // 워드클라우드 주기적 레이아웃 변경 (8초마다)
   useEffect(() => {
@@ -318,6 +319,13 @@ export function MonitorRoom() {
   const studentMessages = selectedStudentId 
     ? allMessages.filter(m => m.studentId === selectedStudentId || (m.role === "system" && m.studentId === "all")) 
     : [];
+
+  // 학생 상세 채팅 스크롤 자동 하단 이동
+  useEffect(() => {
+    if (detailChatRef.current) {
+      detailChatRef.current.scrollTop = detailChatRef.current.scrollHeight;
+    }
+  }, [studentMessages.length, selectedStudentId]);
 
 
   const handleSendBroadcast = async () => {
@@ -558,7 +566,7 @@ export function MonitorRoom() {
             <div className="p-2 space-y-1">
               {students.length === 0 ? (
                 <div className="p-4 text-center text-sm text-muted-foreground"><Users className="mx-auto mb-2 h-8 w-8 opacity-30" />아직 입장한 학생이 없습니다</div>
-              ) : students.map((s) => <StudentListItem key={s.id} student={s} isSelected={selectedStudentId === s.id} onClick={() => setSelectedStudentId(s.id)} onToggleFreeze={(e) => { e.stopPropagation(); useRoomStore.getState().toggleFreezeStudent(currentRoom!.id, s.id, !s.isFrozen); }} />)}
+              ) : students.map((s) => <StudentListItem key={s.id} student={s} isSelected={selectedStudentId === s.id} onClick={() => { setSelectedStudentId(s.id); setActiveTab("chat"); }} onToggleFreeze={(e) => { e.stopPropagation(); useRoomStore.getState().toggleFreezeStudent(currentRoom!.id, s.id, !s.isFrozen); }} />)}
             </div>
           </ScrollArea>
         </div>
@@ -932,7 +940,7 @@ export function MonitorRoom() {
                   </div>
                   <Card className="border-border/50 flex flex-col" style={{ maxHeight: 'calc(100vh - 340px)' }}>
                     <CardHeader className="pb-3 border-b border-border/50 shrink-0"><CardTitle className="text-base flex items-center gap-2"><Eye className="h-4 w-4 text-primary" />{students.find((s) => s.id === selectedStudentId)?.nickname}님의 대화 내역</CardTitle></CardHeader>
-                    <CardContent className="flex-1 p-0 overflow-y-auto"><div className="p-4 space-y-3">
+                    <CardContent ref={detailChatRef} className="flex-1 p-0 overflow-y-auto"><div className="p-4 space-y-3">
                       {studentMessages.length === 0 ? <p className="text-center text-sm text-muted-foreground py-8">아직 대화가 없습니다</p> : studentMessages.map((msg) => (
                         <div key={msg.id} className={`flex ${msg.role === "student" ? "justify-end" : "justify-start"}`}>
                           <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${

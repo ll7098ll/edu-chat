@@ -59,7 +59,7 @@ export function BentoCard({
         p-5
         transition-all duration-300
         hover:shadow-xl hover:shadow-primary/5
-        hover:-translate-y-1 hover:border-primary/20
+        ${onClick ? "hover:-translate-y-1" : ""} hover:border-primary/20
         ${onClick ? "cursor-pointer" : ""}
         ${isActive ? "ring-1 ring-primary/30 shadow-lg shadow-primary/10" : ""}
         ${spanClass}
