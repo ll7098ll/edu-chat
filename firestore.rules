@@ -47,12 +47,11 @@ service cloud.firestore {
           resource.data.studentId in [request.auth.uid, 'all'] || 
           request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId
         );
-        // 생성: 교사는 언제든 가능하며, 학생은 전체 Freeze와 본인 Freeze 상태가 모두 아닐 때만 가능
+        // 생성: 교사는 언제든 가능하며, 학생은 방의 전체 Freeze 상태가 아닐 때만 가능 (get 런타임 에러 방지용 null-safe 적용)
         allow create: if request.auth != null && (
           request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId ||
           (request.resource.data.studentId == request.auth.uid &&
-           get(/databases/$(database)/documents/rooms/$(roomId)).data.isGlobalFrozen != true &&
-           get(/databases/$(database)/documents/rooms/$(roomId)/students/$(request.auth.uid)).data.isFrozen != true)
+           get(/databases/$(database)/documents/rooms/$(roomId)).data.get('isGlobalFrozen', false) != true)
         );
         // 수정: 교사는 모든 수정이 가능하며, 학생은 자신의 메시지 또는 공지사항의 'reaction' 필드만 변경 가능
         allow update: if request.auth != null && (
