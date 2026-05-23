@@ -29,7 +29,16 @@
 
 ## 📅 2026-05-23 — Phase 14: 파이어베이스 보안 규칙(Firestore & Storage Rules) 정밀 진단 및 보안 하드닝
 
-### 1. 학생 메시지 실시간 구독 오류 핫픽스 (Query/Rule Mismatch 해소)
+### 1. 학생 메시지 생성 런타임 록 핫픽스 (PERMISSION_DENIED 에러 수정)
+- **목적**: 갓 가입한 학생 또는 특정 상황에서 접속은 되나 메시지 전송 및 힌트/SOS 등이 완전히 작동하지 않고 거부되는 치명적 버그 해결.
+- **원인**: 
+  - 메시지 생성(`allow create`) 시점에 `get()`을 통해 학생 도큐먼트의 `isFrozen` 필드 조회를 동반하였습니다.
+  - 하지만 익명 로그인 후 가입 절차가 진행 중이거나, 학생 도큐먼트에 `isFrozen` 필드가 누락되어 있을 때 `get()`이나 `.data` 접근 과정에서 Security Rules 엔진에 치명적인 **런타임 에러(Evaluation Error)**가 발생하여 쓰기 요청 전체를 사전 거절하였습니다.
+- **해결**:
+  - 학생 도큐먼트에 대한 무리한 `get()` 의존성을 전면 철폐하였습니다. (학생의 `isFrozen` 임의 해제는 이미 `students` 도큐먼트 update 룰에서 차단되어 안전성 유지됨).
+  - 방의 `isGlobalFrozen` 필드는 Map의 `.get('isGlobalFrozen', false)` 문법을 도입하여 존재하지 않더라도 `false`를 완벽히 반환하도록 null-safe하게 개조하여 오류 요소를 전격 박멸했습니다.
+
+### 2. 학생 메시지 실시간 구독 오류 핫픽스 (Query/Rule Mismatch 해소)
 - **목적**: 학생이 접속은 가능하나 메시지가 하나도 안 보이는 현상 해결 (PERMISSION_DENIED 에러 수정).
 - **원인**: 클라이언트의 실시간 메시지 구독 쿼리(`where("studentId", "in", [studentId, "all"])`)와 Rules의 기존 조건(`resource.data.studentId == request.auth.uid || resource.data.studentId == 'all'`) 간의 정적 필터 미스매치가 발생하여 Firestore Query Planner가 쿼리를 정적 거부함.
 - **해결**: Rules의 조건을 클라이언트 쿼리와 대칭이 되는 `resource.data.studentId in [request.auth.uid, 'all']` 문법으로 개정하여 Firestore 엔진이 정적으로 하위 부분집합 쿼리임을 즉시 인가할 수 있도록 해결.

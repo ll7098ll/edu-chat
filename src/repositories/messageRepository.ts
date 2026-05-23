@@ -6,7 +6,6 @@ import {
   increment,
   onSnapshot,
   query,
-  orderBy,
   where,
   serverTimestamp,
   type Unsubscribe,
@@ -85,14 +84,23 @@ export const MessageRepository = {
     studentId: string,
     onData: (messages: Message[]) => void
   ): Unsubscribe {
+    // 복합 색인(Composite Index) 생성 딜레이 및 인덱스 누락 에러를 원천 차단하기 위해
+    // 쿼리에서 orderBy를 제거하고 클라이언트 사이드 메모리 정렬을 수행하여 무조건 즉시 작동되도록 보장합니다.
     const q = query(
       collection(db, "rooms", roomId, "messages"),
-      where("studentId", "in", [studentId, "all"]),
-      orderBy("timestamp", "asc")
+      where("studentId", "in", [studentId, "all"])
     );
     return onSnapshot(q, (snapshot) => {
-      const all = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as Message);
-      onData(all);
+      const all = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as any);
+      
+      // timestamp 오름차순 정렬 (serverTimestamp 지연 시 Date.now() 또는 fallback 적용)
+      all.sort((a, b) => {
+        const timeA = a.timestamp?.toMillis?.() ?? (a.timestamp?.seconds ? a.timestamp.seconds * 1000 : Date.now());
+        const timeB = b.timestamp?.toMillis?.() ?? (b.timestamp?.seconds ? b.timestamp.seconds * 1000 : Date.now() + 1); // 찰나의 순서 보장
+        return timeA - timeB;
+      });
+
+      onData(all as Message[]);
     });
   },
 

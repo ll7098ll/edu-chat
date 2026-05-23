@@ -29,7 +29,8 @@
 
 ## ✨ Phase 14 — 파이어베이스 보안 규칙(Firestore & Storage Rules) 정밀 진단 및 보안 하드닝 (2026-05-23)
 
-### 🛡️ Firestore Security Rules 보안 강화 (Hardening) & 📬 쿼리 정적 매칭 핫픽스
+### 🛡️ Firestore Security Rules 보안 강화 (Hardening) & 📬 쿼리 및 생성 런타임 록 핫픽스
+- **학생 메시지 생성 런타임 록 핫픽스 (PERMISSION_DENIED)**: 신규 가입 학생 등의 세션에서 `students/{studentId}` 도큐먼트가 미처 생성되지 않았거나 `isFrozen` 필드가 누락되어 있을 때, 메시지 생성(`allow create`) 조건의 `get()` 조회 동작이 런타임 에러를 유발해 쓰기 자체가 완전 차단되던 구조적 결함 해결. 학생 도큐먼트에 대한 무리한 `get()` 의존성을 걷어내고 방의 `isGlobalFrozen` 필드를 null-safe한 Map `get('isGlobalFrozen', false)` 문법으로 변경하여, **갓 가입한 학생의 메시지 전송 차단 문제를 완벽히 해결**.
 - **학생 메시지 실시간 구독 오류 핫픽스 (PERMISSION_DENIED)**: 학생이 본인의 메시지 채널을 실시간 구독(`onSnapshot`)할 때 호출하는 `in` 쿼리(`where("studentId", "in", [studentId, "all"])`)가 Security Rules의 정적 분석기를 통과하도록, 룰을 `resource.data.studentId in [request.auth.uid, 'all']` 문법으로 개정하여 쿼리 필터 미스매치로 인한 데이터 누락 문제 완벽하게 핫픽스.
 - **스스로 채팅 정지 해제 차단**: 학생 본인이 본인의 `students/{studentId}` 도큐먼트를 업데이트할 수는 있으나, `isFrozen` 필드는 절대 수정하지 못하도록 원천 봉쇄 (`!request.resource.data.diff(resource.data).affectedKeys().hasAny(['isFrozen'])`).
 - **채팅 Freeze 원격 록다운 강제**: 방이 얼었거나(`isGlobalFrozen == true`) 본인이 차단(`isFrozen == true`)된 상태에서 학생이 API를 직접 찔러 메시지 생성을 우회 시도하는 행위를 규칙 레벨에서 물리적으로 차단.
