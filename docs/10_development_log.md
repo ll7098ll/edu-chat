@@ -27,6 +27,76 @@
 
 ---
 
+## 📅 2026-05-23 — Phase 14: 파이어베이스 보안 규칙(Firestore & Storage Rules) 정밀 진단 및 보안 하드닝
+
+### 1. 학생 메시지 실시간 구독 오류 핫픽스 (Query/Rule Mismatch 해소)
+- **목적**: 학생이 접속은 가능하나 메시지가 하나도 안 보이는 현상 해결 (PERMISSION_DENIED 에러 수정).
+- **원인**: 클라이언트의 실시간 메시지 구독 쿼리(`where("studentId", "in", [studentId, "all"])`)와 Rules의 기존 조건(`resource.data.studentId == request.auth.uid || resource.data.studentId == 'all'`) 간의 정적 필터 미스매치가 발생하여 Firestore Query Planner가 쿼리를 정적 거부함.
+- **해결**: Rules의 조건을 클라이언트 쿼리와 대칭이 되는 `resource.data.studentId in [request.auth.uid, 'all']` 문법으로 개정하여 Firestore 엔진이 정적으로 하위 부분집합 쿼리임을 즉시 인가할 수 있도록 해결.
+
+### 2. 학생 권한 남용(스스로 채팅 정지 해제) 차단
+- **목적**: 교사가 학생을 채팅 차단(`isFrozen: true`) 조치했을 때, 학생이 클라이언트를 우회하여 스스로 `isFrozen: false`로 문서를 업데이트하는 행위를 막음.
+- **해결**:
+  - `firestore.rules` 내 `students/{studentId}`의 `allow update` 규칙에 `!request.resource.data.diff(resource.data).affectedKeys().hasAny(['isFrozen'])` 조건을 적용.
+  - 이를 통해 학생 본인은 자신의 닉네임이나 기타 필드는 변경할 수 있으나, `isFrozen` 필드는 오직 교사(`teacherId`)만 변경할 수 있도록 강제 격리 조치.
+
+### 2. 채팅 Freeze 록다운 우회 우회 작성 원천 차단
+- **목적**: 클라이언트 화면에서 입력이 막혀 있더라도 악의적인 학생이 Firestore API를 직접 호출하여 얼림 상태에서 메시지를 생성(`create`)하는 행위를 방어.
+- **해결**:
+  - `firestore.rules` 내 `messages/{messageId}`의 `allow create` 규칙을 확장.
+  - 메시지 생성 시 방의 `isGlobalFrozen`이 `true`가 아니고, 학생 자신의 `isFrozen` 필드가 `true`가 아닐 때에만 학생(본인 UID 소유자)이 메시지를 쓸 수 있도록 Firestore에서 직접 검증 및 반려 처리.
+
+### 3. 메시지 무단 훼손 및 공지사항 훼손 방지
+- **목적**: 기존 `allow update: if request.auth != null;`로 인해 발생했던 타인의 메시지 또는 교사의 전체 공지사항(`studentId == 'all'`) 내용을 로그인된 학생 아무나 수정할 수 있었던 치명적 변조 위협 해결.
+- **해결**:
+  - `messages/{messageId}`의 `allow update` 규칙 개편.
+  - 교사는 모든 수정을 자유롭게 허용하되, 학생은 **본인의 메시지 또는 전체 공지사항**인 경우에 한해서, **오직 `reaction` 필드만** 수정할 수 있도록 엄격하게 격리 (`request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reaction'])`).
+  - 학생이 교사 공지글 내용을 조작하거나 타인 메시지의 본문을 변조하는 사고를 원천 방지.
+
+### 4. 보안 명세 문서(06_security.md) 100% 동기화
+- **해결**:
+  - `docs/06_security.md` 내의 Firestore/Storage Security Rules 구문 전문과 상세 원칙 테이블을 최신의 하드닝된 규칙 명세로 전면 일치 갱신.
+
+---
+
+## 📅 2026-05-23 — Phase 13: AI 엔진 추상화, 이미지 압축 및 학급 실시간 통제력 강화
+
+### 1. AI 엔진 어댑터 패턴 (Adapter Pattern) 도입
+- **목적**: 특정 AI SDK(Gemini)에 비즈니스 로직이 강결합되는 것을 차단하고 향후 다양한 AI 공급자 교체를 용이하게 함.
+- **해결**:
+  - `AIEngineAdapter` 인터페이스와 `GeminiAdapter`를 구축하여 streaming/non-streaming 생성 책임을 완전히 모듈화하고 팩토리 연동함.
+  - `goalEvaluator.ts` 및 `sessionSummary.ts` 내 중복 API 설정 코드를 제거하고 공통 JSON 생성 인터페이스 활용.
+
+### 2. 클라이언트 브라우저 Canvas 이미지 압축
+- **목적**: 모바일 원본 대용량 이미지 업로드 시 발생하는 네트워크 병목, Storage 사용 요금 폭탄, 그리고 Gemini API 멀티모달 입력 토큰 낭비 해소.
+- **해결**:
+  - HTML Canvas API를 이용한 너비 1200px 제한 및 75%의 가벼운 JPEG 압축 유틸(`imageCompressor.ts`)을 구현하고 `chatStore` 내에 전송 전 자동 캡슐화 처리.
+
+### 3. 교사용 수업 제어 - 전체 채팅 얼리기 (Global Freeze)
+- **목적**: 수업 중 전체 학생들의 주의 집중이나 판서 설명 시 일괄적으로 실시간 화면 록다운 통제 장치 수립.
+- **해결**:
+  - `Room` 데이터 구조에 `isGlobalFrozen` 필드를 추가하고 `roomRepository`, `roomStore`를 확장.
+  - 교사 대시보드에 Snowflake 아이콘 테마의 실시간 "전체 채팅 얼리기" 및 "얼음 해제" 단추 배치.
+  - 학생 화면은 얼림 감지 즉시 입력 영역을 차단하고 록다운 블루 배지 알림 노출.
+
+### 4. 금칙어 감지 누적 대시보드 및 최다 단어 빈도 시각화
+- **목적**: 학생이 부적절한 비속어 등으로 주의 조치를 받았을 때, 교사가 생활 지도 및 상담 기초 데이터로 활용하도록 정량 수치 기록 제공.
+- **해결**:
+  - 교사 대시보드 Overview 탭 하단에 부적절 언어 실시간 감지 테이블 위젯 배치.
+  - 최다 감지 금칙어 순위 5종을 Progress Bar 위젯으로 시각화.
+
+### 5. 스마트 스크롤 락 및 SOS 도움 요청 자동 해결
+- **해결**:
+  - **스마트 스크롤 락:** 이전 텍스트를 위로 올려 읽고 있을 때 강제 스크롤 최하단 튕김 현상을 차단하고, 새 메시지 플로팅 가이드 배지 배치.
+  - **SOS 자동 해결:** 학생이 튜터 답변 아래에 있는 "이해했어요(Understood)" 리액션 클릭 시 자동으로 본인의 SOS 도움 요청 플래그를 꺼주는 상호작용 추가.
+
+### 6. 학생 채팅방 자가치유(Self-Healing) 및 무한 스피너 극대화
+- **해결**:
+  - **자가치유 복원 리다이렉트:** 로그인 세션은 남아있으나 방 학생 문서가 미등록된 상태로 직접 접속 시 자동으로 룸코드를 추출하여 닉네임 입력란(`/join/:code`)으로 리다이렉션.
+  - **무한 로딩 스피너 탈출:** 없는 방 ID 접근 시 infinite loading에 갇히지 않도록 null을 감지해 Siren 에러 안내 카드와 대시보드 탈출 버튼 표시.
+
+---
+
 ## 📅 2026-05-11 — QR 코드 안정화 및 학습 분석 고도화
 
 ### 1. QR 코드 라이브러리 교체 (React 19 대응)

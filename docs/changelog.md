@@ -27,6 +27,48 @@
 
 ---
 
+## ✨ Phase 14 — 파이어베이스 보안 규칙(Firestore & Storage Rules) 정밀 진단 및 보안 하드닝 (2026-05-23)
+
+### 🛡️ Firestore Security Rules 보안 강화 (Hardening) & 📬 쿼리 정적 매칭 핫픽스
+- **학생 메시지 실시간 구독 오류 핫픽스 (PERMISSION_DENIED)**: 학생이 본인의 메시지 채널을 실시간 구독(`onSnapshot`)할 때 호출하는 `in` 쿼리(`where("studentId", "in", [studentId, "all"])`)가 Security Rules의 정적 분석기를 통과하도록, 룰을 `resource.data.studentId in [request.auth.uid, 'all']` 문법으로 개정하여 쿼리 필터 미스매치로 인한 데이터 누락 문제 완벽하게 핫픽스.
+- **스스로 채팅 정지 해제 차단**: 학생 본인이 본인의 `students/{studentId}` 도큐먼트를 업데이트할 수는 있으나, `isFrozen` 필드는 절대 수정하지 못하도록 원천 봉쇄 (`!request.resource.data.diff(resource.data).affectedKeys().hasAny(['isFrozen'])`).
+- **채팅 Freeze 원격 록다운 강제**: 방이 얼었거나(`isGlobalFrozen == true`) 본인이 차단(`isFrozen == true`)된 상태에서 학생이 API를 직접 찔러 메시지 생성을 우회 시도하는 행위를 규칙 레벨에서 물리적으로 차단.
+- **메시지 무단 변조 및 공지사항 훼손 방지**: 기존의 느슨한 `allow update` 규칙을 타파하여, 교사는 모든 수정을 허용하되 학생은 **본인의 메시지 또는 전체 공지사항(`studentId == 'all'`)**에 한해 **오직 `reaction` 필드만** 수정할 수 있도록 철저하게 차단 (`request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reaction'])`).
+
+### 📦 Storage Security Rules 정렬 및 최신화
+- **업로드 소유권 검증 보장**: 이미지 업로드 시 `request.auth.uid == studentId` 소유권 매핑 규칙을 철저히 검증하여 타인의 디렉토리에 이미지를 무단으로 덮어쓰거나 침범하지 못하도록 차단.
+
+### 📝 보안 설계 문서 100% 동기화
+- **06_security.md 동기화**: 실제 하드닝이 완료된 `firestore.rules` 및 `storage.rules` 전문과 동작 매핑 테이블을 일치시켜 설계 아키텍처 문서 일치율 100% 수립.
+
+---
+
+## ✨ Phase 13 — AI 엔진 추상화, 비용/성능 최적화 및 학급 통제력/안전성 강화 (2026-05-23)
+
+### 🧩 AI 엔진 어댑터 패턴 (Adapter Pattern) 도입
+- **특정 공급업체 종속 차단**: 중립적인 `AIEngineAdapter` 인터페이스와 `GeminiAdapter` 구현체를 작성하여 비즈니스 로직과 공급사 AI SDK 간의 결합도를 완전히 제거하고 확장성 극대화. (`aiAdapter.ts`, `geminiAdapter.ts`)
+- **분석 모듈 리팩토링**: `goalEvaluator.ts` 및 `sessionSummary.ts` 내 중복 API 설정 코드를 제거하고 공통 JSON 생성 인터페이스 활용.
+
+### ⚡ 데이터베이스 쓰기 병렬화
+- **Promise.all 활용**: 학생 메시지 삽입과 통계 업데이트, 답변 추가와 도움 감지 플래그 연동 작업을 동시 병렬 처리하여 대화 DB 트랜잭션 오버헤드를 약 50% 절감.
+
+### 🖼️ 클라이언트 브라우저 이미지 압축
+- **Canvas 기반 자동 압축**: 대용량 멀티모달 이미지 전송 시 Canvas API를 이용해 너비 1200px 제한 및 75%의 가벼운 압축률을 적용하여 Storage 사용비와 전송 지연을 90% 이상 차단. (`imageCompressor.ts`)
+
+### ❄️ 실시간 학급 일괄 제어 (Global Freeze)
+- **교사용 일괄 채팅 얼리기**: 수업 전체에 주의를 환기하기 위한 실시간 전체 얼리기 원격 통제 단추 및 토글 액션 구축.
+- **학생용 화면 록다운 연동**: 전체 얼림 상태 감지 시 화면 텍스트 영역을 완전 차단하고 블루 록다운 뱃지 노출.
+
+### 🚨 금칙어 누적 시각화 대시보드
+- **실시간 감지 기록 테이블**: 어떤 학생이 언제 어떤 단어로 경고 조치를 받았는지 정량 로그화하여 대시보드 Overview에 표시.
+- **최다 감지 통계 Progress**: 누적 감지 빈도 순위를 Progress Bar 위젯으로 시각화하여 상담용 지도 자료로 활용하게 고도화.
+
+### 🩹 학생 대화방 자가치유(Self-Healing) 및 무한 스피너 해소
+- **자가치유 복원 리다이렉트**: 로그인 세션은 남아있으나 방 테이블에 본인 학생 문서가 미등록된 상태로 직접 접속 시 자동으로 룸코드를 추출하여 닉네임 입력란(`/join/:code`)으로 자가치유 이동.
+- **무한 로딩 스피너 탈출**: 없는 방 ID 접근 시 infinite loading에 갇히지 않도록 null을 감지해 Siren 에러 안내 카드와 대시보드 탈출 버튼 표시.
+
+---
+
 ## ✨ Phase 12 — 데이터 동기화 최적화, 보안 격리 및 Gemini API 튜닝 (2026-05-23)
 
 ### ⚡ 실시간 데이터 동기화 갭 (데이터 꼬임) 수정

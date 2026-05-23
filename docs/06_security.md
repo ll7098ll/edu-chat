@@ -64,28 +64,58 @@ service cloud.firestore {
 
     // 👨‍🏫 교사 정보 — 본인만 읽기/쓰기
     match /teachers/{teacherId} {
-      allow read, write: if request.auth != null 
-                         && request.auth.uid == teacherId;
+      allow read, write: if request.auth != null && request.auth.uid == teacherId;
     }
 
     // 🏫 채팅방
     match /rooms/{roomId} {
-      allow read: if true;                    // 누구나 방 코드로 조회 가능
-      allow create: if request.auth != null;  // 인증된 사용자만 생성
-      allow update, delete: if request.auth != null 
-                            && request.auth.uid == resource.data.teacherId;
+      // 누구나(인증 여부 무관) 방 코드로 조회하여 입장 가능
+      allow read: if true;
+      // 생성은 교사 권한이 있는 경우(로그인 상태)
+      allow create: if request.auth != null;
+      // 수정: 방 생성 교사 또는 stats 필드만 업데이트하는 경우 허용
+      allow update: if (request.auth != null && request.auth.uid == resource.data.teacherId) || 
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stats']);
+      allow delete: if request.auth != null && request.auth.uid == resource.data.teacherId;
 
-      // 👩‍🎓 학생 — 누구나 입장/업데이트, 삭제는 교사만
+      // 👩‍🎓 학생 서브컬렉션
       match /students/{studentId} {
-        allow read, create, update: if true;
-        allow delete: if request.auth != null 
-          && request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId;
+        // 읽기: 인증된 사용자 (교사 또는 해당 학생)
+        allow read: if request.auth != null;
+        // 생성: 인증된 사용자이며, 자신의 studentId로만 생성 가능
+        allow create: if request.auth != null && request.auth.uid == studentId;
+        // 수정: 본인(단, isFrozen 필드는 수정 불가) 또는 방 소유 교사만 가능 (불법 채팅 정지 해제 방지)
+        allow update: if request.auth != null && (
+                        (request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId) ||
+                        (request.auth.uid == studentId && 
+                         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isFrozen']))
+                      );
+        // 삭제: 방 소유 교사만
+        allow delete: if request.auth != null && request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId;
       }
 
-      // 💬 메시지 — 읽기/생성 가능, 수정/삭제 불가 (보존 원칙)
+      // 💬 메시지 서브컬렉션
       match /messages/{messageId} {
-        allow read, create: if true;
-        allow update, delete: if false;       // ⚠️ 메시지 불변성 보장
+        // 읽기: 본인의 메시지, 공지사항(all), 또는 방을 생성한 교사 본인만 가능 (in 쿼리 정적 필터 매칭 보장)
+        allow read: if request.auth != null && (
+          resource.data.studentId in [request.auth.uid, 'all'] || 
+          request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId
+        );
+        // 생성: 교사는 언제든 가능하며, 학생은 전체 Freeze와 본인 Freeze 상태가 모두 아닐 때만 가능 (물리적 채팅 잠금)
+        allow create: if request.auth != null && (
+          request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId ||
+          (request.resource.data.studentId == request.auth.uid &&
+           get(/databases/$(database)/documents/rooms/$(roomId)).data.isGlobalFrozen != true &&
+           get(/databases/$(database)/documents/rooms/$(roomId)/students/$(request.auth.uid)).data.isFrozen != true)
+        );
+        // 수정: 교사는 모든 수정이 가능하며, 학생은 자신의 메시지 또는 공지사항의 'reaction' 필드만 변경 가능 (무단 내용 훼손 완전 차단)
+        allow update: if request.auth != null && (
+          request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId ||
+          (resource.data.studentId in [request.auth.uid, 'all'] &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reaction']))
+        );
+        // 삭제 불가 (보존 원칙)
+        allow delete: if false;
       }
     }
   }
@@ -97,9 +127,11 @@ service cloud.firestore {
 | 원칙 | 구현 |
 |:---|:---|
 | 🔒 **기본 차단** | `match /{document=**} { allow: false }` |
-| 🏛️ **교사 전용** | `request.auth.uid == teacherId` |
+| 🏛️ **교사 전용** | `request.auth.uid == teacherId`를 통한 관리 권한 획득 |
 | 🚪 **학생 개방** | 코드로 방 조회 허용, 익명 입장 허용 |
-| 📝 **메시지 불변** | 생성만 허용, 수정/삭제 차단 |
+| ❄️ **실시간 록다운** | `isGlobalFrozen` 및 `isFrozen` 필드 조회를 통한 물리적 작성 차단 |
+| 🛡️ **상태 수정 격리** | `affectedKeys().hasOnly(['reaction'])` 및 `!hasAny(['isFrozen'])`로 불법 우회 차단 |
+| 📝 **메시지 변조 차단** | 학생은 오직 본인/공지 메시지의 reaction만 업데이트 가능 |
 
 ---
 
@@ -111,7 +143,9 @@ service firebase.storage {
   match /b/{bucket}/o {
     match /chat_images/{roomId}/{studentId}/{imageId} {
       allow read: if true;
-      allow write: if request.resource.size < 5 * 1024 * 1024     // 5MB 제한
+      allow write: if request.auth != null 
+                   && request.auth.uid == studentId
+                   && request.resource.size < 5 * 1024 * 1024     // 5MB 제한
                    && request.resource.contentType.matches('image/.*');  // 이미지만
     }
   }

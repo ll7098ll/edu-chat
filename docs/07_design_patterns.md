@@ -212,6 +212,35 @@ sequenceDiagram
 
 ---
 
+## 6️⃣ Adapter — AI 엔진 추상화 (Phase 13 도입)
+
+### 문제
+`GoogleGenAI` SDK에 직접 의존하면 다른 LLM 공급사(OpenAI, Claude 등)로 교체하거나 테스트용 Mock AI를 주입하기 어렵습니다.
+
+### 해결
+중립적인 `AIEngineAdapter` 인터페이스와 `GeminiAdapter` 구현체를 작성하여 비즈니스 로직과 공급사 SDK 간의 결합도를 낮췄습니다.
+
+```typescript
+// src/lib/ai/aiAdapter.ts
+export interface AIEngineAdapter {
+  generateStream(params: GenerateStreamParams): Promise<{ fullText: string }>;
+  generateContentJSON(params: GenerateJSONParams): Promise<string>;
+}
+```
+
+```mermaid
+graph LR
+    CS["chatStore<br/><small>(비즈니스 로직)</small>"] -->|"AIEngineAdapter"| AD{"AI 엔진 어댑터"}
+    AD -->|"GeminiAdapter"| GM["Gemini API"]
+    AD -->|"OpenAIAdapter (확장가능)"| OA["OpenAI API"]
+```
+
+### 장점
+- ✅ 프론트엔드가 특정 클라우드 서비스 공급자에 종속되지 않음 (OCP 준수)
+- ✅ 단위 테스트 시 어댑터를 Mocking하여 불필요한 API 호출 차단
+
+---
+
 ### 🧭 문서 네비게이터
 
 | 이전 단계 | 홈 | 다음 단계 |
