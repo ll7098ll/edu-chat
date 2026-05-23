@@ -1,10 +1,10 @@
 import { create } from "zustand";
 import {
   doc,
-  updateDoc,
   onSnapshot,
   serverTimestamp,
   increment,
+  writeBatch,
   type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -146,18 +146,45 @@ export const useRoomStore = create<RoomStore>((set) => ({
   },
 
   joinRoom: async (roomId, studentId, nickname) => {
-    await StudentRepository.join(roomId, studentId, nickname);
-    await updateDoc(doc(db, "rooms", roomId), {
+    const batch = writeBatch(db);
+    
+    const studentRef = doc(db, "rooms", roomId, "students", studentId);
+    batch.set(studentRef, {
+      nickname,
+      joinedAt: serverTimestamp(),
+      lastActiveAt: serverTimestamp(),
+      isOnline: true,
+      needsHelp: false,
+      isFrozen: false,
+      flagged: false,
+      goalProgress: {},
+      stats: { messageCount: 0, hintCount: 0 },
+    });
+    
+    const roomRef = doc(db, "rooms", roomId);
+    batch.update(roomRef, {
       "stats.totalStudents": increment(1),
       "stats.activeStudents": increment(1),
     });
+    
+    await batch.commit();
   },
 
   leaveRoom: async (roomId, studentId) => {
-    await StudentRepository.leave(roomId, studentId);
-    await updateDoc(doc(db, "rooms", roomId), {
+    const batch = writeBatch(db);
+    
+    const studentRef = doc(db, "rooms", roomId, "students", studentId);
+    batch.update(studentRef, {
+      isOnline: false,
+      lastActiveAt: serverTimestamp(),
+    });
+    
+    const roomRef = doc(db, "rooms", roomId);
+    batch.update(roomRef, {
       "stats.activeStudents": increment(-1),
     });
+    
+    await batch.commit();
   },
 
   requestHelp: async (roomId, studentId, needsHelp) => {

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { getAI, GEMINI_MODEL, DEFAULT_GENERATE_CONFIG } from "@/lib/ai";
-import { type Unsubscribe } from "firebase/firestore";
+import { Timestamp, type Unsubscribe } from "firebase/firestore";
 import type { Message, LearningGoal } from "@/types";
 import { checkBannedWords } from "@/lib/bannedWords";
 import { MessageRepository } from "@/repositories/messageRepository";
@@ -90,8 +90,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
     await MessageRepository.addStudentMessage(roomId, studentId, content, imageUrl);
     await MessageRepository.incrementStudentStats(roomId, studentId);
 
-    // 4. Gemini conversation history
-    const conversationHistory: any[] = messages.map((m) => {
+    // 4. Gemini conversation history - 최근 12개 대화만 유지 (Sliding Context Window로 속도 및 비용 최적화)
+    const recentMessages = messages.slice(-12);
+    const conversationHistory: any[] = recentMessages.map((m) => {
       const role = m.role === "assistant" ? "model" : "user";
       const text = m.role === "system"
         ? `[SYSTEM MESSAGE / INSTRUCTION TO AI]: ${m.content}`
@@ -142,10 +143,30 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
       set({ isStreaming: false, streamingContent: "" });
 
-      // 7. 학습 목표 달성도 평가 (Fire-and-forget: 채팅 UX에 영향 없음)
+      // 로컬 메시지 상태 결합 (Firestore 리스너 비동기 딜레이 우회)
+      const studentMessage: Message = {
+        id: `temp-student-${Date.now()}`,
+        studentId,
+        role: "student",
+        content,
+        imageUrl,
+        timestamp: Timestamp.now(),
+      };
+
+      const assistantMessage: Message = {
+        id: `temp-assistant-${Date.now()}`,
+        studentId,
+        role: "assistant",
+        content: cleanResponse,
+        timestamp: Timestamp.now(),
+        metadata: { needsHelpDetected: needsHelp },
+      };
+
+      const updatedMessages = [...messages, studentMessage, assistantMessage];
+
+      // 7. 학습 목표 달성도 평가 (로컬 최신 결합 데이터 즉시 사용)
       if (learningGoals && learningGoals.length > 0) {
-        const currentMessages = get().messages;
-        evaluateGoalProgress(currentMessages, learningGoals)
+        evaluateGoalProgress(updatedMessages, learningGoals)
           .then((progress) => {
             if (progress) {
               StudentRepository.updateGoalProgress(roomId, studentId, progress)
@@ -155,10 +176,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
           .catch((err) => console.warn("[GoalProgress] 평가 실패:", err));
       }
 
-      // 8. 감성 분석 (Fire-and-forget: 대화 UX에 영향 없음)
+      // 8. 감성 분석 (로컬 최신 결합 데이터 즉시 사용)
       try {
-        const currentMessages = get().messages;
-        const studentTexts = currentMessages
+        const studentTexts = updatedMessages
           .filter((m) => m.role === "student")
           .map((m) => m.content);
         const sentiment = analyzeMessageHistory(studentTexts);

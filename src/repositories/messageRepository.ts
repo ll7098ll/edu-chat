@@ -7,6 +7,7 @@ import {
   onSnapshot,
   query,
   orderBy,
+  where,
   serverTimestamp,
   type Unsubscribe,
 } from "firebase/firestore";
@@ -86,11 +87,12 @@ export const MessageRepository = {
   ): Unsubscribe {
     const q = query(
       collection(db, "rooms", roomId, "messages"),
+      where("studentId", "in", [studentId, "all"]),
       orderBy("timestamp", "asc")
     );
     return onSnapshot(q, (snapshot) => {
       const all = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as Message);
-      onData(all.filter((m) => m.studentId === studentId || m.role === "system"));
+      onData(all);
     });
   },
 

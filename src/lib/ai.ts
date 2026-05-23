@@ -31,4 +31,9 @@ export const GEMINI_MODEL = "gemini-3.1-flash-lite" as const;
 
 /** 기본 생성 설정 */
 export const DEFAULT_GENERATE_CONFIG = {
+  temperature: 0.7,
+  maxOutputTokens: 300,
+  thinkingConfig: {
+    thinkingBudget: 0,
+  },
 } as const;

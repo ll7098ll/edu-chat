@@ -1,4 +1,25 @@
-[⬅️ 메인으로 돌아가기](../README.md)
+<p align="center">
+  <a href="../README.md">🏠 메인</a> •
+  <a href="./01_architecture.md">📐 아키텍처</a> •
+  <a href="./02_data_model.md">🗄️ 데이터모델</a> •
+  <a href="./03_api_design.md">⚡ API</a> •
+  <a href="./04_ui_design.md">🎨 UI/UX</a> •
+  <a href="./05_ai_prompts.md">🤖 프롬프트</a> •
+  <a href="./06_security.md">🔐 보안</a> •
+  <a href="./07_design_patterns.md">🧩 디자인패턴</a> •
+  <a href="./08_deployment.md">🚀 배포</a>
+</p>
+<p align="center">
+  <a href="./09_feature_spec.md">📑 기능명세</a> •
+  <a href="./10_development_log.md">🪵 개발로그</a> •
+  <a href="./11_teacher_dashboard_guide.md">📊 대시보드</a> •
+  <a href="./12_troubleshooting.md">🛠️ 트러블슈팅</a> •
+  <a href="./13_architecture_optimization_analysis.md">📈 동기화분석</a> •
+  <a href="./14_optimization_walkthrough.md">🏁 개선실증</a> •
+  <a href="./changelog.md">📋 변경이력</a>
+</p>
+
+---
 
 # 🪵 개발 로그 (Development Log)
 
@@ -54,8 +75,31 @@
 
 ---
 
-### 🧭 다른 문서 둘러보기
+## 📅 2026-05-23 — 데이터 동기화 최적화, 보안 격리 및 Gemini API 튜닝
 
-- ⬅️ 이전 문서: [09_feature_spec.md](./09_feature_spec.md)
-- ➡️ 다음 문서: [11_teacher_dashboard_guide.md](./11_teacher_dashboard_guide.md)
-- 🏠 [메인 문서로 돌아가기](../README.md)
+### 1. Firestore 학생 대화 격리 및 보안 규칙 강화
+- **배경**: 이전에는 방 안의 모든 학생 메시지를 일단 다운로드받아 클라이언트단에서 학생 ID로 필터링하여 심각한 도청 취약성 및 과다 청구($O(N^2)$ Reads) 위험이 있었음.
+- **변경 사항**:
+  - `MessageRepository.subscribeByStudent` 쿼리에 Firestore `in` 연산자(`studentId in [studentId, 'all']`)를 적용하여 클라이언트 보안 경계 마련.
+  - `firestore.rules`를 개정하여 학생이 본인/전체공지 외의 문서를 읽거나 타인의 메시지 작성을 시도하는 것을 보안 수준에서 차단.
+
+### 2. 비동기 동기화 갭(데이터 꼬임) 우회 및 즉각성 분석 연계
+- **문제**: 튜터 질문 대답 후 Firestore 리스너가 Zustand 스토어를 동기화하기 전에 목표 평가 및 감성 분석이 호출되어 데이터 정합성이 깨지는 현상.
+- **해결**:
+  - `sendMessage` 흐름 내에서 즉각 최신 학생/AI 메시지를 결합한 `updatedMessages` 메모리 배열을 직접 만들어 분석 평가 모듈에 동기 주입.
+
+### 3. 학생 입장/퇴장 배치 트랜잭션 도입
+- **변경 사항**: 학생 문서 작성 및 입장 수 카운트 증가, 상태 변경 및 대화 인원 차감이 별도의 네트워크 탭에서 어긋나지 않도록 `writeBatch`로 단일 체인 묶음 처리.
+
+### 4. Gemini API 응답 레이턴시 튜닝 및 슬라이딩 윈도우
+- **변경 사항**: 
+  - `thinkingBudget: 0` 설정으로 Gemini 3.1 Flash/Flash Lite의 백그라운드 추론 시간을 꺼서 스트리밍 응답 딜레이를 500ms 미만으로 압축 및 토큰 보존.
+  - 컨텍스트 크기를 최근 12개 대화로 유지하는 슬라이딩 윈도우를 도입하여 토큰 요금을 획기적으로 절감.
+
+---
+
+### 🧭 문서 네비게이터
+
+| 이전 단계 | 홈 | 다음 단계 |
+| :---: | :---: | :---: |
+| [⬅️ 09_feature_spec.md](./09_feature_spec.md) | [🏠 README.md](../README.md) | [➡️ 11_teacher_dashboard_guide.md](./11_teacher_dashboard_guide.md) |

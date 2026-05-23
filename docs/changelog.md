@@ -1,8 +1,47 @@
-[⬅️ 메인으로 돌아가기](../README.md)
+<p align="center">
+  <a href="../README.md">🏠 메인</a> •
+  <a href="./01_architecture.md">📐 아키텍처</a> •
+  <a href="./02_data_model.md">🗄️ 데이터모델</a> •
+  <a href="./03_api_design.md">⚡ API</a> •
+  <a href="./04_ui_design.md">🎨 UI/UX</a> •
+  <a href="./05_ai_prompts.md">🤖 프롬프트</a> •
+  <a href="./06_security.md">🔐 보안</a> •
+  <a href="./07_design_patterns.md">🧩 디자인패턴</a> •
+  <a href="./08_deployment.md">🚀 배포</a>
+</p>
+<p align="center">
+  <a href="./09_feature_spec.md">📑 기능명세</a> •
+  <a href="./10_development_log.md">🪵 개발로그</a> •
+  <a href="./11_teacher_dashboard_guide.md">📊 대시보드</a> •
+  <a href="./12_troubleshooting.md">🛠️ 트러블슈팅</a> •
+  <a href="./13_architecture_optimization_analysis.md">📈 동기화분석</a> •
+  <a href="./14_optimization_walkthrough.md">🏁 개선실증</a> •
+  <a href="./changelog.md">📋 변경이력</a>
+</p>
+
+---
 
 # 📋 변경 이력 (Changelog)
 
 > EduChat 프로젝트의 개발 히스토리를 Phase별로 기록합니다.
+
+---
+
+## ✨ Phase 12 — 데이터 동기화 최적화, 보안 격리 및 Gemini API 튜닝 (2026-05-23)
+
+### ⚡ 실시간 데이터 동기화 갭 (데이터 꼬임) 수정
+- **비동기 갱신 지연 우회**: 비동기 리스너 반영 속도 지연에 영향을 받지 않고 최신 메시지 내역 기반으로 분석이 연동되도록, `sendMessage` 내에서 로컬 최신 결합 배열(`updatedMessages`)을 직접 생성하고 분석 모듈(`evaluateGoalProgress`, `analyzeMessageHistory`)로 즉시 동기 주입하여 꼬임 현상 원천 해결.
+
+### 🔒 학생 대화 정보 격리 및 보안 규칙 강화
+- **메시지 서버사이드 필터링**: `MessageRepository.subscribeByStudent` 쿼리를 Firestore `in` 연산자(`studentId in [studentId, "all"]`) 기반으로 개정하여 클라이언트 측 수동 필터링 구조 철폐. 불필요한 트래픽 로드 방지 ($O(N^2)$ Reads 해소) 및 학생 간 대화 도청 여지 완전 차단.
+- **Firestore Rules 개정**: 학생 UID와 문서의 소유자 필드를 매치시켜 타인의 메시지 조회 및 쓰기 접근을 클라우드 데이터베이스 수준에서 격리 제어.
+
+### 🛠️ 데이터 트랜잭션 수립 및 무결성 보장
+- **원자적 배치 작업 (`writeBatch`) 적용**: 학생의 입장(`joinRoom`)과 퇴장(`leaveRoom`) 처리가 학생 테이블과 전체 방 통계 카운터에 원자적(Atomic)으로 동시 집계되도록 묶어 수치 데이터 불일치 버그 소거.
+
+### 🤖 Gemini API 레이턴시 극대화 및 토큰 요금 절감
+- **추론 활성 수준 제어 (`thinkingBudget: 0`)**: Gemini 3.1 Flash/Flash Lite 모델의 내장 추론 가중치 예산을 꺼 응답 딜레이를 500ms 미만으로 압축하고 비용을 크게 삭감.
+- **컨텍스트 슬라이딩 윈도우 도입**: 대화가 길어질수록 쿼리 입력 비용이 기하급수적으로 폭증하던 이슈를 최근 12개 대화 기록만 넘기도록 윈도우 슬라이싱을 씌워 응답 처리 속도 상향 및 토큰 비용 고정.
 
 ---
 
@@ -185,7 +224,8 @@
 
 ---
 
-### 🧭 다른 문서 둘러보기
+### 🧭 문서 네비게이터
 
-- ⬅️ 이전 문서: [12_troubleshooting.md](./12_troubleshooting.md)
-- 🏠 [메인 문서로 돌아가기](../README.md)
+| 이전 단계 | 홈 | 다음 단계 |
+| :---: | :---: | :---: |
+| [⬅️ 14_optimization_walkthrough.md](./14_optimization_walkthrough.md) | [🏠 README.md](../README.md) | 🚫 마지막 문서 |

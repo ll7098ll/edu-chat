@@ -1,4 +1,25 @@
-[⬅️ 메인으로 돌아가기](../README.md)
+<p align="center">
+  <a href="../README.md">🏠 메인</a> •
+  <a href="./01_architecture.md">📐 아키텍처</a> •
+  <a href="./02_data_model.md">🗄️ 데이터모델</a> •
+  <a href="./03_api_design.md">⚡ API</a> •
+  <a href="./04_ui_design.md">🎨 UI/UX</a> •
+  <a href="./05_ai_prompts.md">🤖 프롬프트</a> •
+  <a href="./06_security.md">🔐 보안</a> •
+  <a href="./07_design_patterns.md">🧩 디자인패턴</a> •
+  <a href="./08_deployment.md">🚀 배포</a>
+</p>
+<p align="center">
+  <a href="./09_feature_spec.md">📑 기능명세</a> •
+  <a href="./10_development_log.md">🪵 개발로그</a> •
+  <a href="./11_teacher_dashboard_guide.md">📊 대시보드</a> •
+  <a href="./12_troubleshooting.md">🛠️ 트러블슈팅</a> •
+  <a href="./13_architecture_optimization_analysis.md">📈 동기화분석</a> •
+  <a href="./14_optimization_walkthrough.md">🏁 개선실증</a> •
+  <a href="./changelog.md">📋 변경이력</a>
+</p>
+
+---
 
 # 📊 교사 대시보드 가이드 (Teacher Dashboard Guide)
 
@@ -79,8 +100,8 @@
 
 ---
 
-### 🧭 다른 문서 둘러보기
+### 🧭 문서 네비게이터
 
-- ⬅️ 이전 문서: [10_development_log.md](./10_development_log.md)
-- ➡️ 다음 문서: [12_troubleshooting.md](./12_troubleshooting.md)
-- 🏠 [메인 문서로 돌아가기](../README.md)
+| 이전 단계 | 홈 | 다음 단계 |
+| :---: | :---: | :---: |
+| [⬅️ 10_development_log.md](./10_development_log.md) | [🏠 README.md](../README.md) | [➡️ 12_troubleshooting.md](./12_troubleshooting.md) |
