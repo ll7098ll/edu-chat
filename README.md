@@ -322,25 +322,63 @@ edu-chat/
 
 ---
 
-## 📑 문서
+## 📑 문서 인덱스 (Documentation Hub)
 
-> 모든 상세 문서는 [`docs/`](./docs/) 디렉토리에서 확인할 수 있습니다.
+EduChat의 아키텍처 설계, 보안 규칙, 사용자 경험 및 동기화 최적화 내역을 포함한 세부 가이드북입니다. 
+아래 카드 테이블을 통해 필요한 문서를 한눈에 탐색할 수 있습니다.
 
-| # | 문서 | 설명 |
-|:---:|:---|:---|
-| 📐 | [시스템 아키텍처](./docs/01_architecture.md) | 전체 시스템 구조, 데이터 흐름, 컴포넌트 계층 |
-| 🗄️ | [데이터 모델](./docs/02_data_model.md) | Firestore 컬렉션 스키마, 인덱스, 비정규화 전략 |
-| ⚡ | [API 설계](./docs/03_api_design.md) | Gemini SDK 호출, Cloud Functions 트리거 |
-| 🎨 | [UI/UX 설계](./docs/04_ui_design.md) | 디자인 시스템, 페이지 구성, 컴포넌트 계층 |
-| 🤖 | [AI 프롬프트 설계](./docs/05_ai_prompts.md) | 시스템 프롬프트, 학습 분석, 안전 필터 |
-| 🔐 | [보안 설계](./docs/06_security.md) | 인증, Firestore Rules, 금칙어 필터링 |
-| 🧩 | [디자인 패턴](./docs/07_design_patterns.md) | Singleton, Strategy, Repository, Provider 패턴 |
-| 🚀 | [배포 가이드](./docs/08_deployment.md) | Netlify/Firebase Hosting 배포, CI/CD 설정 |
-| 📑 | [세부 기능 명세서](./docs/09_feature_spec.md) | 상세 기능 명세 및 동작 로직 |
-| 🪵 | [상세 개발 로그](./docs/10_development_log.md) | 세션별 상세 개발 로그 및 의사결정 내역 |
-| 📊 | [교사 대시보드 가이드](./docs/11_teacher_dashboard_guide.md) | 실시간 모니터링, 채팅 제어 및 세션 리포트 활용 가이드 |
-| 🛠️ | [트러블슈팅 가이드](./docs/12_troubleshooting.md) | 마크다운 렌더링, 레이아웃 충돌, AI 에러 처리 가이드 |
-| 📋 | [변경 이력](./docs/changelog.md) | 버전별 개발 히스토리 |
+### 🏛️ 1. 아키텍처 & 설계 (System Design)
+> 플랫폼의 뼈대와 핵심 동작 원리, 데이터 구조 및 디자인 패턴을 다룹니다.
+
+| 문서명 | 아이콘/키워드 | 핵심 주제 |
+| :--- | :---: | :--- |
+| **[01. 시스템 아키텍처](./docs/01_architecture.md)** | 📐 `Architecture` | 클라이언트 레이어 계층, 비동기 데이터 흐름, Mermaid 설계도 |
+| **[02. 데이터 모델](./docs/02_data_model.md)** | 🗄️ `Data Schema` | Firestore 컬렉션 스키마, 인덱스 구성, 데이터 비정규화 전략 |
+| **[03. API 및 서버 설계](./docs/03_api_design.md)** | ⚡ `API & Functions` | Gemini 3.1 SDK 활용 및 Cloud Functions v2 서버리스 구조 설계 |
+| **[07. 핵심 디자인 패턴](./docs/07_design_patterns.md)** | 🧩 `Design Patterns` | Repository, Strategy, Singleton, Observer 등 디자인 패턴 실증 |
+
+---
+
+### 🛡️ 2. 보안 & 콘텐츠 검증 (Security & Safety)
+> 교육 플랫폼으로서의 신뢰성과 학생 프라이버시, AI의 안전한 대화를 지키는 장치입니다.
+
+| 문서명 | 아이콘/키워드 | 핵심 주제 |
+| :--- | :---: | :--- |
+| **[05. AI 프롬프트 설계](./docs/05_ai_prompts.md)** | 🤖 `Tutor Prompts` | 7종 페르소나별 시스템 프롬프트 및 Socratic 대화 제약 설계 |
+| **[06. 보안 계층 설계](./docs/06_security.md)** | 🔐 `DB & Auth Security` | Firestore Security Rules, Storage 규칙, 금칙어 2단계 필터링 |
+
+---
+
+### 👨‍🏫 3. 사용자 가이드 & 상세 구현 (User Guides & Implementation)
+> 실제 현장에서 교사와 학생이 마주하는 UI 디자인 및 기능 활용 상세서입니다.
+
+| 문서명 | 아이콘/키워드 | 핵심 주제 |
+| :--- | :---: | :--- |
+| **[04. UI/UX 디자인](./docs/04_ui_design.md)** | 🎨 `Design Tokens` | shadcn/ui 기반 컴포넌트 계층, 테마 색상 및 페이지 와이어프레임 |
+| **[09. 세부 기능 명세서](./docs/09_feature_spec.md)** | 📑 `Specs` | 힌트 요청, SOS 도움 요청, 실시간 동기화 등 세부 로직 명세 |
+| **[11. 교사 대시보드 가이드](./docs/11_teacher_dashboard_guide.md)** | 📊 `Teacher Manual` | Live Grid 모니터링, 채팅 제어, AI 요약 및 PDF 내보내기 가이드 |
+
+---
+
+### 📈 4. 성능 개선 & 트러블슈팅 (Performance & DevOps)
+> 성능 한계를 돌파한 리팩토링 사례와 배포 프로세스, 문제 해결 과정의 실증 기록입니다.
+
+| 문서명 | 아이콘/키워드 | 핵심 주제 |
+| :--- | :---: | :--- |
+| **[08. 배포 가이드](./docs/08_deployment.md)** | 🚀 `Deployment` | Firebase & Netlify 연동, 환경 변수 주입 및 CI/CD 인프라 |
+| **[12. 트러블슈팅 가이드](./docs/12_troubleshooting.md)** | 🛠️ `Troubleshoot` | React 19 호환 문제, 마크다운 렌더링 충돌, 에러 순화 대응기 |
+| **[13. 동기화/성능 분석 보고서](./docs/13_architecture_optimization_analysis.md)** | 📈 `Performance Audit` | **[NEW]** 데이터 꼬임 현상 원인 규명, 개인정보 SNIFFING 리스크 진단 |
+| **[14. 동기화/성능 개선 실증 보고서](./docs/14_optimization_walkthrough.md)** | 🏁 `Walkthrough` | **[NEW]** 슬라이딩 윈도우, 트랜잭션 Batch, 쿼리 격리 리팩토링 실증 |
+
+---
+
+### 🪵 5. 히스토리 & 개발 일지 (Logs & Changelog)
+> EduChat이 완성되기까지의 생생한 개발 역사와 의사결정의 발자취입니다.
+
+| 문서명 | 아이콘/키워드 | 핵심 주제 |
+| :--- | :---: | :--- |
+| **[10. 상세 개발 로그](./docs/10_development_log.md)** | 🪵 `Dev Log` | 일자별 트러블슈팅 상세기록 및 실시간 모니터링 고도화 과정 |
+| **[변경 이력 (Changelog)](./docs/changelog.md)** | 📋 `Versions` | Phase 1부터 Phase 12까지 버전별 릴리즈 히스토리 및 개발 역사 |
 
 ---
 

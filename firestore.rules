@@ -40,10 +40,17 @@ service cloud.firestore {
 
       // 서브컬렉션: 메시지 (Messages)
       match /messages/{messageId} {
-        // 읽기: 인증된 사용자
-        allow read: if request.auth != null;
-        // 생성: 인증된 사용자만 메시지 작성 가능
-        allow create: if request.auth != null;
+        // 읽기: 본인의 메시지, 공지사항(all), 또는 방을 생성한 교사 본인만 가능
+        allow read: if request.auth != null && (
+          resource.data.studentId == request.auth.uid || 
+          resource.data.studentId == 'all' || 
+          request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId
+        );
+        // 생성: 본인의 메시지(studentId가 본인 UID와 일치) 또는 방 소유 교사만 가능
+        allow create: if request.auth != null && (
+          request.resource.data.studentId == request.auth.uid ||
+          request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId
+        );
         // 수정: 인증된 사용자만 (reaction 등 업데이트)
         allow update: if request.auth != null;
         // 삭제 불가 (보존 원칙)
