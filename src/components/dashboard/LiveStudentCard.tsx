@@ -12,9 +12,10 @@ interface LiveStudentCardProps {
   messages: Message[];
   onClick: (studentId: string) => void;
   onToggleFreeze?: (studentId: string) => void;
+  isOnline?: boolean;
 }
 
-export function LiveStudentCard({ student, messages, onClick, onToggleFreeze }: LiveStudentCardProps) {
+export function LiveStudentCard({ student, messages, onClick, onToggleFreeze, isOnline = student.isOnline }: LiveStudentCardProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Auto scroll to bottom
@@ -57,13 +58,13 @@ export function LiveStudentCard({ student, messages, onClick, onToggleFreeze }: 
               </div>
               <div className={cn(
                 "absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-card",
-                student.isOnline ? "bg-green-500" : "bg-gray-400"
+                isOnline ? "bg-green-500" : "bg-gray-400"
               )} />
             </div>
             <div className="min-w-0">
               <h3 className="font-bold text-[15px] leading-none truncate">{student.nickname}</h3>
               <span className="text-xs text-muted-foreground mt-1 block">
-                {student.isOnline ? "온라인" : "오프라인"}
+                {isOnline ? "온라인" : "오프라인"}
               </span>
             </div>
           </div>

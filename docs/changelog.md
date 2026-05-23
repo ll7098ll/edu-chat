@@ -27,6 +27,21 @@
 
 ---
 
+## ✨ Phase 15 — 하이브리드 실시간 Presence(온/오프라인) 시스템 구축 (2026-05-23)
+
+### 🟢 실시간 온라인/오프라인 정확성 및 반응성 최적화
+- **하이브리드 Presence 아키텍처 수립**: Firebase Realtime Database의 `onDisconnect` 기능이 누락된 Firestore 전용 인프라에서, 클라이언트 이벤트 감지와 서버 타임스탬프 하트비트를 결합한 견고한 Presence 시스템 구축.
+- **학생단 (`StudentChat.tsx`) 감지 최적화**:
+  - **탭 활성화 상태 감지 (Visibility API)**: 학생이 탭을 다른 곳으로 옮기거나 창을 최소화할 때 즉시 `isOnline: false`를 전송하여 실시간성 강화. 복귀 시 즉시 `isOnline: true` 활성화.
+  - **주기적 생존 신호 (15초 Heartbeat)**: 비정상적인 전원 종료나 네트워크 차단에 대비해 15초마다 `lastActiveAt` 및 `isOnline`을 갱신.
+  - **이탈 이벤트 감지 (`beforeunload` & Unmount)**: 브라우저 종료 시 및 컴포넌트 언마운트 시 즉각적인 오프라인 전환 적용.
+- **교사 대시보드 (`MonitorRoom.tsx`) 동적 판정 도입**:
+  - **`checkIsOnline` 헬퍼 함수 적용**: 단순히 `s.isOnline` 값만 신뢰하지 않고, `lastActiveAt`이 현재 시각 기준 **35초** 이상 초과 지연되었다면 강제 오프라인으로 취급하도록 동적 연산 구현. (`presence.ts`)
+  - **5초 주기 리렌더링 타이머**: 실시간 데이터의 유입이 없더라도 시간이 흐름에 따라 오프라인으로 자동 전환될 수 있게 5초 주기로 교사용 대시보드 화면을 강제 리렌더링하여 데이터 일치율 극대화.
+  - **UI 컴포넌트 Props 연계**: `StudentListItem` 및 `LiveStudentCard` 프롭스에 실시간 동적 온라인 판정 결과를 `isOnline`으로 주입하여 상태 표시 닷(녹색/회색) 정합성 완성.
+
+---
+
 ## ✨ Phase 14 — 파이어베이스 보안 규칙(Firestore & Storage Rules) 정밀 진단 및 보안 하드닝 (2026-05-23)
 
 ### 🛡️ Firestore Security Rules 보안 강화 (Hardening) & 📬 쿼리 및 생성 런타임 록 핫픽스

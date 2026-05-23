@@ -5,6 +5,7 @@ import {
   serverTimestamp,
   increment,
   writeBatch,
+  updateDoc,
   type Unsubscribe,
 } from "firebase/firestore";
 import { db } from "@/lib/firebase";
@@ -49,6 +50,7 @@ interface RoomStore {
   findRoomByCode: (code: string) => Promise<Room | null>;
   joinRoom: (roomId: string, studentId: string, nickname: string) => Promise<void>;
   leaveRoom: (roomId: string, studentId: string) => Promise<void>;
+  updatePresence: (roomId: string, studentId: string, isOnline: boolean) => Promise<void>;
   requestHelp: (roomId: string, studentId: string, needsHelp: boolean) => Promise<void>;
 
   // Realtime
@@ -193,6 +195,18 @@ export const useRoomStore = create<RoomStore>((set) => ({
     });
     
     await batch.commit();
+  },
+
+  updatePresence: async (roomId, studentId, isOnline) => {
+    try {
+      const studentRef = doc(db, "rooms", roomId, "students", studentId);
+      await updateDoc(studentRef, {
+        isOnline,
+        lastActiveAt: serverTimestamp(),
+      });
+    } catch (error) {
+      console.error("Error updating presence:", error);
+    }
   },
 
   requestHelp: async (roomId, studentId, needsHelp) => {

@@ -42,7 +42,8 @@ export function StudentChat() {
     subscribeToRoom, 
     subscribeToCurrentStudent, 
     requestHelp, 
-    leaveRoom 
+    leaveRoom,
+    updatePresence
   } = useRoomStore();
   const { messages, isStreaming, streamingContent, error, subscribeToMessages, sendMessage, clearMessages, addReaction } = useChatStore();
 
@@ -67,6 +68,48 @@ export function StudentChat() {
     const u3 = subscribeToCurrentStudent(roomId, user.uid);
     return () => { u1(); u2(); u3(); clearMessages(); };
   }, [roomId, user]);
+
+  // 실시간 Presence 관리를 위한 하트비트, Visibility, beforeunload 효과
+  useEffect(() => {
+    if (!roomId || !user || !currentRoom) return;
+
+    const studentId = user.uid;
+
+    // 1. 15초 주기 하트비트
+    const heartbeatInterval = setInterval(async () => {
+      if (document.visibilityState === "visible") {
+        await updatePresence(roomId, studentId, true);
+      }
+    }, 15000);
+
+    // 2. Visibility API 감지 (탭 전환, 앱 백그라운드 전환 등)
+    const handleVisibilityChange = async () => {
+      if (document.visibilityState === "hidden") {
+        await updatePresence(roomId, studentId, false);
+      } else {
+        await updatePresence(roomId, studentId, true);
+      }
+    };
+
+    // 3. 브라우저/탭 종료 이벤트 감지
+    const handleBeforeUnload = () => {
+      updatePresence(roomId, studentId, false);
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+
+    // 마운트 시 즉시 온라인 업데이트
+    updatePresence(roomId, studentId, true);
+
+    return () => {
+      clearInterval(heartbeatInterval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      // 컴포넌트 언마운트 시 오프라인 처리
+      updatePresence(roomId, studentId, false);
+    };
+  }, [roomId, user, currentRoom, updatePresence]);
 
   // 자가치유 리다이렉트 UX (익명 로그인은 되어 있으나 방 리스트에 해당 학생 문서가 없는 경우)
   useEffect(() => {

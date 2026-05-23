@@ -46,9 +46,10 @@ import type { StudentSessionSummary } from "@/types";
 import ReactMarkdown from "react-markdown";
 import cloud from "d3-cloud";
 import { RoomRepository } from "@/repositories/roomRepository";
+import { checkIsOnline } from "@/lib/presence";
 
-function StudentListItem({ student, isSelected, onClick, onToggleFreeze }: {
-  student: Student; isSelected: boolean; onClick: () => void; onToggleFreeze: (e: React.MouseEvent) => void;
+function StudentListItem({ student, isSelected, onClick, onToggleFreeze, isOnline }: {
+  student: Student; isSelected: boolean; onClick: () => void; onToggleFreeze: (e: React.MouseEvent) => void; isOnline: boolean;
 }) {
   const vals = Object.values(student.goalProgress || {});
   const avg = vals.length ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : 0;
@@ -56,7 +57,7 @@ function StudentListItem({ student, isSelected, onClick, onToggleFreeze }: {
     <button onClick={onClick} className={`w-full text-left p-3 rounded-lg transition-all ${isSelected ? "bg-primary/10 border border-primary/30" : "hover:bg-muted/50 border border-transparent"}`}>
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <div className={`h-2 w-2 rounded-full ${student.isOnline ? "bg-success animate-pulse" : "bg-muted-foreground/30"}`} />
+          <div className={`h-2 w-2 rounded-full ${isOnline ? "bg-success animate-pulse" : "bg-muted-foreground/30"}`} />
           <span className="text-sm font-medium">{student.nickname}</span>
         </div>
         <div className="flex items-center gap-1.5">
@@ -234,11 +235,18 @@ export function MonitorRoom() {
   
   const [teacherMessage, setTeacherMessage] = useState("");
   const [wcTick, setWcTick] = useState(0);
+  const [presenceNow, setPresenceNow] = useState(new Date());
   const detailChatRef = useRef<HTMLDivElement>(null);
 
   // 워드클라우드 주기적 레이아웃 변경 (8초마다)
   useEffect(() => {
     const interval = setInterval(() => setWcTick(t => t + 1), 8000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Presence 동적 실시간 판단을 위한 5초 주기 리렌더링 타이머
+  useEffect(() => {
+    const interval = setInterval(() => setPresenceNow(new Date()), 5000);
     return () => clearInterval(interval);
   }, []);
   
@@ -498,7 +506,7 @@ export function MonitorRoom() {
     }
   };
 
-  const onlineStudents = students.filter((s) => s.isOnline);
+  const onlineStudents = students.filter((s) => checkIsOnline(s, presenceNow));
   const helpNeeded = students.filter((s) => s.needsHelp);
   const flaggedStudents = students.filter((s) => s.flagged);
 
@@ -583,7 +591,7 @@ export function MonitorRoom() {
             <div className="p-2 space-y-1">
               {students.length === 0 ? (
                 <div className="p-4 text-center text-sm text-muted-foreground"><Users className="mx-auto mb-2 h-8 w-8 opacity-30" />아직 입장한 학생이 없습니다</div>
-              ) : students.map((s) => <StudentListItem key={s.id} student={s} isSelected={selectedStudentId === s.id} onClick={() => { setSelectedStudentId(s.id); setActiveTab("chat"); }} onToggleFreeze={(e) => { e.stopPropagation(); useRoomStore.getState().toggleFreezeStudent(currentRoom!.id, s.id, !s.isFrozen); }} />)}
+              ) : students.map((s) => <StudentListItem key={s.id} student={s} isSelected={selectedStudentId === s.id} onClick={() => { setSelectedStudentId(s.id); setActiveTab("chat"); }} onToggleFreeze={(e) => { e.stopPropagation(); useRoomStore.getState().toggleFreezeStudent(currentRoom!.id, s.id, !s.isFrozen); }} isOnline={checkIsOnline(s, presenceNow)} />)}
             </div>
           </ScrollArea>
         </div>
@@ -630,6 +638,7 @@ export function MonitorRoom() {
                         key={student.id} 
                         student={student} 
                         messages={recentMessages}
+                        isOnline={checkIsOnline(student, presenceNow)}
                         onClick={(id) => {
                           setSelectedStudentId(id);
                           setActiveTab("chat");
@@ -966,7 +975,7 @@ export function MonitorRoom() {
                                 .slice(0, 6)
                                 .map(s => (
                                   <div key={s.id} className="flex items-center gap-2 text-xs">
-                                    <div className={`h-1.5 w-1.5 rounded-full ${s.isOnline ? "bg-success" : "bg-muted-foreground/30"}`} />
+                                    <div className={`h-1.5 w-1.5 rounded-full ${checkIsOnline(s, presenceNow) ? "bg-success" : "bg-muted-foreground/30"}`} />
                                     <span className="flex-1 truncate">{s.nickname}</span>
                                     <Progress value={s.goalProgress?.[goal.id] ?? 0} className="h-1 w-16" />
                                     <span className="w-8 text-right font-medium">{s.goalProgress?.[goal.id] ?? 0}%</span>
