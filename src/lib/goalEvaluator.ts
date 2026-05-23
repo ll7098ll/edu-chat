@@ -1,4 +1,4 @@
-import { getAI, GEMINI_MODEL } from "@/lib/ai";
+import { getAIAdapter } from "@/lib/ai";
 import type { LearningGoal, Message } from "@/types";
 
 /**
@@ -58,21 +58,11 @@ ${conversationText}
 위 대화를 분석하여 각 학습 목표별 달성도를 JSON으로 평가하세요.`;
 
   try {
-    const ai = getAI();
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      config: {
-        responseMimeType: "application/json",
-      },
-      contents: [
-        {
-          role: "user",
-          parts: [{ text: EVALUATION_PROMPT + "\n\n" + userPrompt }],
-        },
-      ],
+    const aiAdapter = getAIAdapter();
+    const text = await aiAdapter.generateContentJSON({
+      systemPrompt: EVALUATION_PROMPT,
+      userPrompt,
     });
-
-    const text = response.text?.trim();
     if (!text) return null;
 
     // JSON 파싱

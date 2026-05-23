@@ -32,6 +32,7 @@ interface RoomStore {
   currentStudent: Student | null;
   students: Student[];
   isLoading: boolean;
+  isStudentLoading: boolean;
   error: string | null;
 
   // Teacher actions
@@ -42,6 +43,7 @@ interface RoomStore {
   deleteRoom: (roomId: string) => Promise<void>;
   sendBroadcast: (roomId: string, content: string, type: "notice" | "quiz") => Promise<void>;
   toggleFreezeStudent: (roomId: string, studentId: string, isFrozen: boolean) => Promise<void>;
+  toggleGlobalFreeze: (roomId: string, isFrozen: boolean) => Promise<void>;
 
   // Student actions
   findRoomByCode: (code: string) => Promise<Room | null>;
@@ -61,6 +63,7 @@ export const useRoomStore = create<RoomStore>((set) => ({
   currentStudent: null,
   students: [],
   isLoading: false,
+  isStudentLoading: true,
   error: null,
 
   /* ── Teacher Actions ─────────────────────────────────────────── */
@@ -91,6 +94,7 @@ export const useRoomStore = create<RoomStore>((set) => ({
         customPrompt: input.customPrompt || "",
         persona: input.persona || "socratic",
         status: "active" as const,
+        isGlobalFrozen: false,
         settings: {
           timerMinutes: input.timerMinutes,
           allowHints: input.allowHints,
@@ -137,6 +141,10 @@ export const useRoomStore = create<RoomStore>((set) => ({
 
   toggleFreezeStudent: async (roomId, studentId, isFrozen) => {
     await StudentRepository.setFrozen(roomId, studentId, isFrozen);
+  },
+
+  toggleGlobalFreeze: async (roomId, isFrozen) => {
+    await RoomRepository.setGlobalFrozen(roomId, isFrozen);
   },
 
   /* ── Student Actions ─────────────────────────────────────────── */
@@ -200,21 +208,33 @@ export const useRoomStore = create<RoomStore>((set) => ({
   },
 
   subscribeToCurrentStudent: (roomId, studentId) => {
+    set({ isStudentLoading: true });
     return onSnapshot(
       doc(db, "rooms", roomId, "students", studentId),
       (snapshot) => {
         if (snapshot.exists()) {
-          set({ currentStudent: { id: snapshot.id, ...snapshot.data() } as Student });
+          set({ 
+            currentStudent: { id: snapshot.id, ...snapshot.data() } as Student,
+            isStudentLoading: false 
+          });
         } else {
-          set({ currentStudent: null });
+          set({ currentStudent: null, isStudentLoading: false });
         }
+      },
+      (error) => {
+        console.error("Student snapshot loading failed:", error);
+        set({ isStudentLoading: false });
       }
     );
   },
 
   subscribeToRoom: (roomId) => {
+    set({ error: null });
     return RoomRepository.subscribeOne(roomId, (room) => {
       set({ currentRoom: room });
+      if (room === null) {
+        set({ error: "존재하지 않거나 삭제된 수업방입니다." });
+      }
     });
   },
 }));

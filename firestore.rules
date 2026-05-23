@@ -30,29 +30,36 @@ service cloud.firestore {
         allow read: if request.auth != null;
         // 생성: 인증된 사용자이며, 자신의 studentId로만 생성 가능
         allow create: if request.auth != null && request.auth.uid == studentId;
-        // 수정: 본인 또는 방 소유 교사만 가능
-        allow update: if request.auth != null && 
-                        (request.auth.uid == studentId || 
-                         request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId);
+        // 수정: 본인(단, isFrozen 필드는 수정 불가) 또는 방 소유 교사만 가능
+        allow update: if request.auth != null && (
+                        (request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId) ||
+                        (request.auth.uid == studentId && 
+                         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isFrozen']))
+                      );
         // 삭제: 방 소유 교사만
         allow delete: if request.auth != null && request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId;
       }
 
       // 서브컬렉션: 메시지 (Messages)
       match /messages/{messageId} {
-        // 읽기: 본인의 메시지, 공지사항(all), 또는 방을 생성한 교사 본인만 가능
+        // 읽기: 본인의 메시지, 공지사항(all), 또는 방을 생성한 교사 본인만 가능 (in 쿼리 정적 필터 매칭 보장)
         allow read: if request.auth != null && (
-          resource.data.studentId == request.auth.uid || 
-          resource.data.studentId == 'all' || 
+          resource.data.studentId in [request.auth.uid, 'all'] || 
           request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId
         );
-        // 생성: 본인의 메시지(studentId가 본인 UID와 일치) 또는 방 소유 교사만 가능
+        // 생성: 교사는 언제든 가능하며, 학생은 전체 Freeze와 본인 Freeze 상태가 모두 아닐 때만 가능
         allow create: if request.auth != null && (
-          request.resource.data.studentId == request.auth.uid ||
-          request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId
+          request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId ||
+          (request.resource.data.studentId == request.auth.uid &&
+           get(/databases/$(database)/documents/rooms/$(roomId)).data.isGlobalFrozen != true &&
+           get(/databases/$(database)/documents/rooms/$(roomId)/students/$(request.auth.uid)).data.isFrozen != true)
         );
-        // 수정: 인증된 사용자만 (reaction 등 업데이트)
-        allow update: if request.auth != null;
+        // 수정: 교사는 모든 수정이 가능하며, 학생은 자신의 메시지 또는 공지사항의 'reaction' 필드만 변경 가능
+        allow update: if request.auth != null && (
+          request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId ||
+          (resource.data.studentId in [request.auth.uid, 'all'] &&
+           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reaction']))
+        );
         // 삭제 불가 (보존 원칙)
         allow delete: if false;
       }

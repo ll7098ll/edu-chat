@@ -519,6 +519,23 @@ export function MonitorRoom() {
               {currentRoom.status === "ended" && <Button size="sm" className="flex-1 text-xs gradient-bg border-0 text-white" onClick={() => updateRoomStatus(currentRoom.id, "active")}><Play className="mr-1 h-3 w-3" />재시작</Button>}
               {currentRoom.status !== "ended" && <Button variant="outline" size="sm" className="flex-1 text-xs text-destructive hover:bg-destructive/10" onClick={() => updateRoomStatus(currentRoom.id, "ended")}><Square className="mr-1 h-3 w-3" />종료</Button>}
             </div>
+
+            {/* Global Freeze Control */}
+            {currentRoom.status === "active" && (
+              <Button
+                variant={currentRoom.isGlobalFrozen ? "default" : "outline"}
+                size="sm"
+                className={`w-full mt-2 text-xs flex items-center justify-center gap-1.5 ${
+                  currentRoom.isGlobalFrozen 
+                    ? "bg-blue-600 hover:bg-blue-700 text-white border-0" 
+                    : "text-blue-600 hover:bg-blue-50 border-blue-200"
+                }`}
+                onClick={() => useRoomStore.getState().toggleGlobalFreeze(currentRoom.id, !currentRoom.isGlobalFrozen)}
+              >
+                <Snowflake className={`h-3.5 w-3.5 ${currentRoom.isGlobalFrozen ? "animate-pulse" : ""}`} />
+                {currentRoom.isGlobalFrozen ? "전체 채팅 얼음 해제" : "전체 채팅 얼리기"}
+              </Button>
+            )}
             
             {/* Quiz Button */}
             {currentRoom.status === "active" && (
@@ -823,6 +840,91 @@ export function MonitorRoom() {
                 );
               })()}
               </div>
+
+              {/* Banned Word Trigger Logs Dashboard */}
+              {(() => {
+                const flaggedMsgs = allMessages.filter(m => m.role === "system" && m.flaggedWord);
+                if (flaggedMsgs.length === 0) return null;
+
+                // Aggregate frequency count
+                const counts: Record<string, number> = {};
+                flaggedMsgs.forEach(m => {
+                  if (m.flaggedWord) {
+                    counts[m.flaggedWord] = (counts[m.flaggedWord] || 0) + 1;
+                  }
+                });
+                const sortedWordCounts = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+
+                return (
+                  <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    {/* Banned Word Trigger Logs Table */}
+                    <Card className="border-border/50 lg:col-span-2">
+                      <CardHeader className="pb-3">
+                        <CardTitle className="text-base flex items-center gap-2 text-destructive">
+                          <AlertTriangle className="h-4 w-4" />
+                          부적절 언어(금칙어) 감지 로그
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <ScrollArea className="h-[220px]">
+                          <div className="space-y-2.5">
+                            {flaggedMsgs.slice().reverse().map((m) => {
+                              const student = students.find(s => s.id === m.studentId);
+                              const name = student ? student.nickname : "퇴장한 학생";
+                              const timeStr = m.timestamp?.toDate
+                                ? m.timestamp.toDate().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit" })
+                                : "방금 전";
+
+                              return (
+                                <div key={m.id} className="flex items-center justify-between p-3 rounded-xl bg-destructive/5 border border-destructive/10 text-xs">
+                                  <div className="flex items-center gap-3">
+                                    <Badge variant="outline" className="bg-destructive/10 text-destructive border-destructive/20 font-bold shrink-0">
+                                      {m.flaggedWord}
+                                    </Badge>
+                                    <span className="font-semibold text-muted-foreground">{name}</span>
+                                  </div>
+                                  <span className="text-[10px] text-muted-foreground">{timeStr}</span>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </ScrollArea>
+                      </CardContent>
+                    </Card>
+
+                    {/* Top Banned Words Chart */}
+                    <Card className="border-border/50 lg:col-span-1">
+                      <CardHeader className="pb-3">
+                        <CardTitle className="text-base flex items-center gap-2 text-muted-foreground">
+                          <AlertTriangle className="h-4 w-4 text-warning" />
+                          최다 감지 금칙어
+                        </CardTitle>
+                      </CardHeader>
+                      <CardContent>
+                        <div className="space-y-4">
+                          {sortedWordCounts.map(([word, cnt], idx) => {
+                            const pct = Math.round((cnt / flaggedMsgs.length) * 100);
+                            return (
+                              <div key={word} className="space-y-1">
+                                <div className="flex items-center justify-between text-xs font-semibold">
+                                  <span className="flex items-center gap-1.5">
+                                    <span className="w-5 h-5 rounded bg-muted flex items-center justify-center text-[10px] text-muted-foreground font-mono">
+                                      {idx + 1}
+                                    </span>
+                                    {word}
+                                  </span>
+                                  <span className="text-muted-foreground">{cnt}회 ({pct}%)</span>
+                                </div>
+                                <Progress value={pct} className="h-2 bg-muted [&>div]:bg-destructive" />
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </CardContent>
+                    </Card>
+                  </div>
+                );
+              })()}
 
               {/* ─── 목표별 상세 대시보드 ─── */}
               {(currentRoom.learningGoals ?? []).length > 1 && (

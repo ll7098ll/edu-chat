@@ -22,6 +22,7 @@ export interface Room {
   customPrompt?: string;
   persona: "socratic" | "friendly" | "strict" | "research" | "project" | "conceptExplorer" | "socraticFull";
   status: "active" | "paused" | "ended";
+  isGlobalFrozen?: boolean;
   settings: {
     timerMinutes: number | null;
     allowHints: boolean;

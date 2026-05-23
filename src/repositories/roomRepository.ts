@@ -42,10 +42,12 @@ export const RoomRepository = {
   },
 
   /** 방 상태 실시간 구독 */
-  subscribeOne(roomId: string, onData: (room: Room) => void): Unsubscribe {
+  subscribeOne(roomId: string, onData: (room: Room | null) => void): Unsubscribe {
     return onSnapshot(doc(db, "rooms", roomId), (snapshot) => {
       if (snapshot.exists()) {
         onData({ id: snapshot.id, ...snapshot.data() } as Room);
+      } else {
+        onData(null);
       }
     });
   },
@@ -59,6 +61,11 @@ export const RoomRepository = {
       updates.endedAt = null;
     }
     await updateDoc(doc(db, "rooms", roomId), updates);
+  },
+
+  /** 전체 채팅 얼리기 상태 업데이트 */
+  async setGlobalFrozen(roomId: string, isGlobalFrozen: boolean): Promise<void> {
+    await updateDoc(doc(db, "rooms", roomId), { isGlobalFrozen });
   },
 
   /** 방 삭제 */

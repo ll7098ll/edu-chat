@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { getAI, GEMINI_MODEL, DEFAULT_GENERATE_CONFIG } from "@/lib/ai";
+import { getAIAdapter } from "@/lib/ai";
 import { Timestamp, type Unsubscribe } from "firebase/firestore";
 import type { Message, LearningGoal } from "@/types";
 import { checkBannedWords } from "@/lib/bannedWords";
@@ -64,10 +64,13 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
     if (imageFile) {
       try {
+        const { compressImage } = await import("@/lib/imageCompressor");
+        const compressed = await compressImage(imageFile);
+
         const { ref, uploadBytes, getDownloadURL } = await import("firebase/storage");
         const { storage } = await import("@/lib/firebase");
-        const storageRef = ref(storage, `chat_images/${roomId}/${studentId}/${Date.now()}_${imageFile.name}`);
-        await uploadBytes(storageRef, imageFile);
+        const storageRef = ref(storage, `chat_images/${roomId}/${studentId}/${Date.now()}_${compressed.name}`);
+        await uploadBytes(storageRef, compressed);
         imageUrl = await getDownloadURL(storageRef);
 
         const fileToBase64 = (file: File): Promise<string> =>
@@ -77,18 +80,20 @@ export const useChatStore = create<ChatStore>((set, get) => ({
             reader.onload = () => resolve((reader.result as string).split(",")[1]);
             reader.onerror = (error) => reject(error);
           });
-        base64Data = await fileToBase64(imageFile);
-        mimeType = imageFile.type;
+        base64Data = await fileToBase64(compressed);
+        mimeType = compressed.type;
       } catch (err) {
         console.error("Image upload failed:", err);
-        set({ error: "\uC774\uBBF8\uC9C0 \uC5C5\uB85C\uB4DC\uC5D0 \uC2E4\uD328\uD588\uC2B5\uB2C8\uB2E4." });
+        set({ error: "이미지 업로드에 실패했습니다." });
         return;
       }
     }
 
-    // 3. Save student message + update stats (Repository)
-    await MessageRepository.addStudentMessage(roomId, studentId, content, imageUrl);
-    await MessageRepository.incrementStudentStats(roomId, studentId);
+    // 3. Save student message + update stats in parallel (Repository)
+    await Promise.all([
+      MessageRepository.addStudentMessage(roomId, studentId, content, imageUrl),
+      MessageRepository.incrementStudentStats(roomId, studentId),
+    ]);
 
     // 4. Gemini conversation history - 최근 12개 대화만 유지 (Sliding Context Window로 속도 및 비용 최적화)
     const recentMessages = messages.slice(-12);
@@ -110,36 +115,30 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       parts: newMessageParts.length > 0 ? newMessageParts : [{ text: "[Image attached without text]" }],
     });
 
-    // 5. Gemini API call (Singleton Factory)
+    // 5. Gemini API call (AI Engine Adapter Pattern)
     set({ isStreaming: true, streamingContent: "", error: null });
 
     try {
-      const ai = getAI();
-      const config = { ...DEFAULT_GENERATE_CONFIG, systemInstruction: systemPrompt };
+      const aiAdapter = getAIAdapter();
+      let accumulated = "";
 
-      const response = await ai.models.generateContentStream({
-        model: GEMINI_MODEL,
-        config,
+      const { fullText: fullResponse } = await aiAdapter.generateStream({
+        systemPrompt,
         contents: conversationHistory,
+        onChunk: (chunkText) => {
+          accumulated += chunkText;
+          set({ streamingContent: accumulated });
+        },
       });
-
-      let fullResponse = "";
-      for await (const chunk of response) {
-        if (chunk.text) {
-          fullResponse += chunk.text;
-          set({ streamingContent: fullResponse });
-        }
-      }
 
       // 6. NEEDS_HELP detection + save response (Repository)
       const needsHelp = fullResponse.includes("[NEEDS_HELP]");
       const cleanResponse = fullResponse.replace("[NEEDS_HELP]", "").trim();
 
-      await MessageRepository.addAssistantMessage(roomId, studentId, cleanResponse, needsHelp);
-
-      if (needsHelp) {
-        await MessageRepository.flagStudentNeedsHelp(roomId, studentId);
-      }
+      await Promise.all([
+        MessageRepository.addAssistantMessage(roomId, studentId, cleanResponse, needsHelp),
+        ...(needsHelp ? [MessageRepository.flagStudentNeedsHelp(roomId, studentId)] : []),
+      ]);
 
       set({ isStreaming: false, streamingContent: "" });
 

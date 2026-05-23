@@ -1,4 +1,4 @@
-import { getAI, GEMINI_MODEL } from "@/lib/ai";
+import { getAIAdapter } from "@/lib/ai";
 import type { Message, Student, LearningGoal, StudentSessionSummary } from "@/types";
 
 /**
@@ -70,21 +70,11 @@ ${conversationText}
 위 정보를 바탕으로 교사를 위한 세션 요약을 JSON으로 작성하세요.`;
 
   try {
-    const ai = getAI();
-    const response = await ai.models.generateContent({
-      model: GEMINI_MODEL,
-      config: {
-        responseMimeType: "application/json",
-      },
-      contents: [
-        {
-          role: "user",
-          parts: [{ text: SUMMARY_PROMPT + "\n\n" + userPrompt }],
-        },
-      ],
+    const aiAdapter = getAIAdapter();
+    const text = await aiAdapter.generateContentJSON({
+      systemPrompt: SUMMARY_PROMPT,
+      userPrompt,
     });
-
-    const text = response.text?.trim();
     if (!text) return null;
 
     const parsed = JSON.parse(text);

@@ -6,11 +6,11 @@ import { useChatStore } from "@/stores/chatStore";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Send, Lightbulb, LogOut, Target,
-  Image as ImageIcon, X, Siren,
+  Image as ImageIcon, X, Siren, ArrowDown,
 } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
 import { HINT_REQUEST_PREFIX } from "@/lib/prompts";
 import { AIAvatar } from "@/components/chat/AIAvatar";
 import { ChatBubble } from "@/components/chat/ChatBubble";
@@ -34,7 +34,16 @@ export function StudentChat() {
   const { roomId } = useParams<{ roomId: string }>();
   const navigate = useNavigate();
   const { user } = useAuthStore();
-  const { currentRoom, currentStudent, subscribeToRoom, subscribeToCurrentStudent, requestHelp, leaveRoom } = useRoomStore();
+  const { 
+    currentRoom, 
+    currentStudent, 
+    isStudentLoading, 
+    error: roomError, 
+    subscribeToRoom, 
+    subscribeToCurrentStudent, 
+    requestHelp, 
+    leaveRoom 
+  } = useRoomStore();
   const { messages, isStreaming, streamingContent, error, subscribeToMessages, sendMessage, clearMessages, addReaction } = useChatStore();
 
   const [input, setInput] = useState("");
@@ -46,6 +55,11 @@ export function StudentChat() {
   const dropZoneRef = useRef<HTMLDivElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
 
+  // 스마트 스크롤락 상태 및 Ref
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [showScrollBadge, setShowScrollBadge] = useState(false);
+  const isNearBottomRef = useRef(true);
+
   useEffect(() => {
     if (!roomId || !user) return;
     const u1 = subscribeToRoom(roomId);
@@ -54,8 +68,37 @@ export function StudentChat() {
     return () => { u1(); u2(); u3(); clearMessages(); };
   }, [roomId, user]);
 
+  // 자가치유 리다이렉트 UX (익명 로그인은 되어 있으나 방 리스트에 해당 학생 문서가 없는 경우)
   useEffect(() => {
+    if (!isStudentLoading && currentRoom && !currentStudent) {
+      navigate(`/join/${currentRoom.roomCode}`);
+    }
+  }, [isStudentLoading, currentRoom, currentStudent, navigate]);
+
+  // 스크롤 트래킹 핸들러
+  const handleScroll = (e: React.UIEvent<HTMLDivElement>) => {
+    const target = e.currentTarget;
+    const isNear = target.scrollHeight - target.scrollTop <= target.clientHeight + 150;
+    isNearBottomRef.current = isNear;
+    if (isNear) {
+      setShowScrollBadge(false);
+    }
+  };
+
+  // 최하단 스크롤 헬퍼
+  const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    setShowScrollBadge(false);
+    isNearBottomRef.current = true;
+  };
+
+  useEffect(() => {
+    if (isNearBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      setShowScrollBadge(false);
+    } else {
+      setShowScrollBadge(true);
+    }
   }, [messages, streamingContent]);
 
   // Drag & drop image support
@@ -128,15 +171,38 @@ export function StudentChat() {
     await addReaction(roomId, messageId, reaction);
     if (reaction === "confused") {
       await requestHelp(roomId, user.uid, true);
+    } else if (reaction === "understood") {
+      await requestHelp(roomId, user.uid, false);
     }
   };
 
-  if (!currentRoom) {
+  if (roomError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center p-4">
+        <div className="flex flex-col items-center text-center gap-4 max-w-sm">
+          <div className="h-14 w-14 rounded-2xl bg-destructive/10 flex items-center justify-center text-destructive animate-bounce">
+            <Siren className="h-7 w-7" />
+          </div>
+          <h2 className="text-lg font-bold">수업방을 찾을 수 없습니다</h2>
+          <p className="text-sm text-muted-foreground">
+            {roomError}
+          </p>
+          <Button onClick={() => navigate("/join")} className="w-full h-11 mt-2 gradient-bg border-0 text-white">
+            수업 가기
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!currentRoom || isStudentLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <div className="h-10 w-10 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          <p className="text-sm text-muted-foreground animate-pulse">수업에 접속 중...</p>
+          <p className="text-sm text-muted-foreground animate-pulse">
+            {!currentRoom ? "수업에 접속 중..." : "인증 정보를 확인 중..."}
+          </p>
         </div>
       </div>
     );
@@ -144,7 +210,7 @@ export function StudentChat() {
 
   const isPaused = currentRoom.status === "paused";
   const isEnded = currentRoom.status === "ended";
-  const isFrozen = currentStudent?.isFrozen;
+  const isFrozen = currentStudent?.isFrozen || currentRoom.isGlobalFrozen;
 
 
   return (
@@ -204,7 +270,11 @@ export function StudentChat() {
       )}
 
       {/* ─── Messages ─── */}
-      <ScrollArea className="flex-1">
+      <div 
+        className="flex-1 overflow-y-auto relative scroll-smooth" 
+        ref={scrollContainerRef} 
+        onScroll={handleScroll}
+      >
         <div className="mx-auto max-w-2xl p-4 space-y-3">
           {/* Welcome state with suggested chips */}
           {messages.length === 0 && !isStreaming && (
@@ -217,7 +287,7 @@ export function StudentChat() {
               <SuggestedChips
                 suggestions={getSuggestions(currentRoom.title, currentRoom.subject)}
                 onSelect={(text) => setInput(text)}
-                disabled={isPaused || isEnded}
+                disabled={isPaused || isEnded || isFrozen}
               />
             </div>
           )}
@@ -272,7 +342,23 @@ export function StudentChat() {
 
           <div ref={messagesEndRef} />
         </div>
-      </ScrollArea>
+
+        {/* Floating Scroll Badge */}
+        <AnimatePresence>
+          {showScrollBadge && (
+            <motion.button
+              initial={{ opacity: 0, y: 10, scale: 0.95 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 10, scale: 0.95 }}
+              onClick={scrollToBottom}
+              className="absolute bottom-4 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1.5 px-4 py-2.5 text-xs font-semibold text-white bg-primary rounded-full shadow-lg shadow-primary/20 hover:scale-105 transition-transform cursor-pointer border border-primary-foreground/10"
+            >
+              새로운 메시지가 아래에 있습니다
+              <ArrowDown className="h-3.5 w-3.5 animate-bounce" />
+            </motion.button>
+          )}
+        </AnimatePresence>
+      </div>
 
       {/* ─── Drag overlay ─── */}
       {isDragOver && (
@@ -291,7 +377,13 @@ export function StudentChat() {
         <div className="mx-auto max-w-2xl">
           {(isPaused || isEnded || isFrozen) ? (
             <div className="text-center py-3 text-sm text-muted-foreground rounded-xl bg-muted/30">
-              {isPaused ? "⏸️ 수업이 일시 정지되었습니다." : isEnded ? "🏁 수업이 종료되었습니다." : "❄️ 선생님에 의해 채팅이 일시 정지되었습니다."}
+              {isPaused 
+                ? "⏸️ 수업이 일시 정지되었습니다." 
+                : isEnded 
+                  ? "🏁 수업이 종료되었습니다." 
+                  : currentRoom.isGlobalFrozen 
+                    ? "❄️ 선생님이 수업 전체 채팅을 일시 정지했습니다." 
+                    : "❄️ 선생님에 의해 채팅이 일시 정지되었습니다."}
             </div>
           ) : (
               <div className="flex flex-col gap-2">

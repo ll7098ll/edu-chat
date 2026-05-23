@@ -1,4 +1,6 @@
 import { GoogleGenAI } from "@google/genai";
+import { GeminiAdapter } from "./ai/geminiAdapter";
+import type { AIEngineAdapter } from "./ai/aiAdapter";
 
 /**
  * Singleton Factory — GoogleGenAI 인스턴스
@@ -7,6 +9,7 @@ import { GoogleGenAI } from "@google/genai";
  * 앱 전체에서 단 하나의 GoogleGenAI 인스턴스를 공유합니다.
  */
 let _aiInstance: GoogleGenAI | null = null;
+let _adapterInstance: AIEngineAdapter | null = null;
 
 export function getAI(): GoogleGenAI {
   if (!_aiInstance) {
@@ -21,9 +24,17 @@ export function getAI(): GoogleGenAI {
   return _aiInstance;
 }
 
+export function getAIAdapter(): AIEngineAdapter {
+  if (!_adapterInstance) {
+    _adapterInstance = new GeminiAdapter();
+  }
+  return _adapterInstance;
+}
+
 /** 테스트 등 특수 상황에서 인스턴스를 초기화할 때 사용 */
 export function resetAI(): void {
   _aiInstance = null;
+  _adapterInstance = null;
 }
 
 /** 현재 Gemini 모델 이름 상수 (한 곳에서 관리) */
@@ -37,3 +48,4 @@ export const DEFAULT_GENERATE_CONFIG = {
     thinkingBudget: 0,
   },
 } as const;
+
