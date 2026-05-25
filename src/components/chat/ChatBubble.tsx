@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
+import { Volume2, Square } from "lucide-react";
 
 interface ChatBubbleProps {
   role: "student" | "assistant" | "system" | "teacher";
@@ -17,6 +18,8 @@ interface ChatBubbleProps {
   /** Timestamp string */
   timestamp?: string;
   className?: string;
+  onSpeak?: (text: string) => void;
+  isSpeaking?: boolean;
 }
 
 /**
@@ -33,6 +36,8 @@ export function ChatBubble({
   reactions,
   timestamp,
   className = "",
+  onSpeak,
+  isSpeaking = false,
 }: ChatBubbleProps) {
   const isStudent = role === "student";
   const isSystem = role === "system";
@@ -72,6 +77,7 @@ export function ChatBubble({
   return (
     <div
       className={`flex ${isStudent ? "justify-end" : "justify-start"} gap-2 animate-fade-slide-up ${className}`}
+      style={{ contentVisibility: "auto", containIntrinsicSize: "auto 80px" } as React.CSSProperties}
     >
       {/* AI Avatar (left side) */}
       {!isStudent && !isTeacher && avatar && (
@@ -80,7 +86,24 @@ export function ChatBubble({
 
       <div className="flex flex-col max-w-[85%] min-w-0">
         {/* Bubble content */}
-        <div className={`rounded-3xl px-5 py-3.5 text-[15px] leading-relaxed shadow-sm ${bubbleStyles}`}>
+        <div className={`rounded-3xl px-5 py-3.5 text-[15px] leading-relaxed shadow-sm relative group ${bubbleStyles}`}>
+          {/* TTS Player Action Button */}
+          {isAI && !isStreaming && onSpeak && (
+            <button
+              onClick={() => onSpeak(cleanContent)}
+              className={`absolute top-2 right-2 p-1.5 rounded-full bg-background/60 hover:bg-background/80 text-muted-foreground hover:text-foreground border border-border/30 transition-all cursor-pointer flex items-center justify-center h-6 w-6 active:scale-95 z-10 ${
+                isSpeaking ? "opacity-100 scale-100" : "opacity-100 md:opacity-0 md:group-hover:opacity-100 scale-95 md:group-hover:scale-100"
+              }`}
+              title={isSpeaking ? "음성 재생 정지" : "음성 재생"}
+            >
+              {isSpeaking ? (
+                <Square className="h-2.5 w-2.5 fill-foreground text-foreground" />
+              ) : (
+                <Volume2 className="h-3 w-3" />
+              )}
+            </button>
+          )}
+
           {/* Attached image */}
           {imageUrl && (
             <img

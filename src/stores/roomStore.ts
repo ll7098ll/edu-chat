@@ -25,6 +25,7 @@ interface CreateRoomInput {
   maxStudents: number;
   persona?: PersonaType;
   customPrompt?: string;
+  themeColor?: "indigo" | "violet" | "emerald" | "rose";
 }
 
 interface RoomStore {
@@ -97,6 +98,7 @@ export const useRoomStore = create<RoomStore>((set) => ({
         persona: input.persona || "socratic",
         status: "active" as const,
         isGlobalFrozen: false,
+        themeColor: input.themeColor || "indigo",
         settings: {
           timerMinutes: input.timerMinutes,
           allowHints: input.allowHints,

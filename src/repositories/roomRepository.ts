@@ -188,6 +188,21 @@ export const StudentRepository = {
     });
   },
 
+  /** 칭찬 배지 실시간 전송 */
+  async sendPraiseBadge(
+    roomId: string,
+    studentId: string,
+    badge: { badgeId: string; label: string; emoji: string }
+  ): Promise<void> {
+    await updateDoc(doc(db, "rooms", roomId, "students", studentId), {
+      praiseBadge: {
+        ...badge,
+        sentAt: Date.now(),
+      },
+      lastActiveAt: serverTimestamp(),
+    });
+  },
+
   /** 학생 목록 실시간 구독 */
   subscribeAll(roomId: string, onData: (students: Student[]) => void): Unsubscribe {
     return onSnapshot(collection(db, "rooms", roomId, "students"), (snapshot) => {

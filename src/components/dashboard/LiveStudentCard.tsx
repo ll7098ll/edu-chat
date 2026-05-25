@@ -1,4 +1,4 @@
-import { useRef, useEffect } from "react";
+import React, { useRef, useEffect } from "react";
 import { User, AlertCircle, HelpCircle, Snowflake } from "lucide-react";
 import type { Student, Message } from "@/types";
 import { Badge } from "@/components/ui/badge";
@@ -15,7 +15,8 @@ interface LiveStudentCardProps {
   isOnline?: boolean;
 }
 
-export function LiveStudentCard({ student, messages, onClick, onToggleFreeze, isOnline = student.isOnline }: LiveStudentCardProps) {
+export const LiveStudentCard = React.memo(
+  function LiveStudentCard({ student, messages, onClick, onToggleFreeze, isOnline = student.isOnline }: LiveStudentCardProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   // Auto scroll to bottom
@@ -187,4 +188,33 @@ export function LiveStudentCard({ student, messages, onClick, onToggleFreeze, is
       <div className="absolute inset-0 bg-primary/0 group-hover:bg-primary/5 transition-colors z-20 pointer-events-none" />
     </div>
   );
-}
+},
+(prev, next) => {
+  if (prev.isOnline !== next.isOnline) return false;
+  if (prev.student.isFrozen !== next.student.isFrozen) return false;
+  if (prev.student.needsHelp !== next.student.needsHelp) return false;
+  if (prev.student.flagged !== next.student.flagged) return false;
+  if (prev.student.sentiment !== next.student.sentiment) return false;
+  if (prev.student.nickname !== next.student.nickname) return false;
+  if (prev.student.stats?.messageCount !== next.student.stats?.messageCount) return false;
+  
+  // Compare goalProgress object values
+  const prevProgress = prev.student.goalProgress || {};
+  const nextProgress = next.student.goalProgress || {};
+  const prevKeys = Object.keys(prevProgress);
+  const nextKeys = Object.keys(nextProgress);
+  if (prevKeys.length !== nextKeys.length) return false;
+  for (const key of prevKeys) {
+    if (prevProgress[key] !== nextProgress[key]) return false;
+  }
+
+  // Compare messages array length and contents
+  if (prev.messages.length !== next.messages.length) return false;
+  for (let i = 0; i < prev.messages.length; i++) {
+    if (prev.messages[i].id !== next.messages[i].id) return false;
+    if (prev.messages[i].content !== next.messages[i].content) return false;
+    if (prev.messages[i].imageUrl !== next.messages[i].imageUrl) return false;
+  }
+  
+  return true;
+});

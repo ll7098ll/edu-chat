@@ -16,7 +16,7 @@ const SUMMARY_PROMPT = `당신은 교육 전문가입니다. 학생과 AI 튜터
   "mainQuestions": "학생이 주로 질문한 내용 (1~2줄 요약)",
   "weakPoints": "학생이 어려워하거나 이해하지 못한 부분 (1~2줄)",
   "achievedGoals": "달성한 학습 목표 요약 (1~2줄)",
-  "overallAssessment": "전반적인 학습 태도 및 성취도 한줄 평가"
+  "overallAssessment": "[성취도: 우수/보통/보완필요] 전반적인 학습 태도 및 성취도 종합 평가 (1~2줄)"
 }`;
 
 /**

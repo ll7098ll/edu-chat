@@ -52,13 +52,17 @@
 
 /* ─── Light Mode ─── */
 :root {
+    --theme-hue: 260;
+    --theme-chroma-light: 0.22;
+    --theme-chroma-dark: 0.25;
+
     --background: oklch(0.99 0.002 250);
     --foreground: oklch(0.15 0.01 250);
     --card: oklch(1 0 0);
     --card-foreground: oklch(0.2 0.02 270);
     --popover: oklch(1 0 0);
     --popover-foreground: oklch(0.2 0.02 270);
-    --primary: oklch(0.58 0.22 260); /* Vibrant Electric Indigo */
+    --primary: oklch(0.58 var(--theme-chroma-light) var(--theme-hue)); /* Dynamic OKLCH brand color */
     --primary-foreground: oklch(0.985 0 0);
     --secondary: oklch(0.96 0.01 270);
     --secondary-foreground: oklch(0.3 0.05 264);
@@ -75,10 +79,10 @@
     --info-foreground: oklch(0.985 0 0);
     --border: oklch(0.93 0.01 250);
     --input: oklch(0.91 0.01 270);
-    --ring: oklch(0.58 0.22 260);
+    --ring: oklch(0.58 var(--theme-chroma-light) var(--theme-hue));
     --elevated: oklch(1 0 0);
     --elevated-foreground: oklch(0.2 0.02 270);
-    --chart-1: oklch(0.55 0.28 260);
+    --chart-1: oklch(0.55 var(--theme-chroma-light) var(--theme-hue));
     --chart-2: oklch(0.6 0.25 290);
     --chart-3: oklch(0.65 0.2 200);
     --chart-4: oklch(0.65 0.2 155);
@@ -95,7 +99,7 @@
     --card-foreground: oklch(0.96 0.01 270);
     --popover: oklch(0.14 0.02 270);
     --popover-foreground: oklch(0.96 0.01 270);
-    --primary: oklch(0.7 0.25 260); /* Neon Accent */
+    --primary: oklch(0.7 var(--theme-chroma-dark) var(--theme-hue)); /* Dynamic OKLCH Neon Accent */
     --primary-foreground: oklch(0.985 0 0);
     --secondary: oklch(0.20 0.03 270);
     --secondary-foreground: oklch(0.92 0.02 270);
@@ -112,10 +116,10 @@
     --info-foreground: oklch(0.985 0 0);
     --border: oklch(1 0 0 / 12%);
     --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.68 0.28 270);
+    --ring: oklch(0.68 var(--theme-chroma-dark) var(--theme-hue));
     --elevated: oklch(0.18 0.03 270);
     --elevated-foreground: oklch(0.96 0.01 270);
-    --chart-1: oklch(0.68 0.28 270);
+    --chart-1: oklch(0.68 var(--theme-chroma-dark) var(--theme-hue));
     --chart-2: oklch(0.65 0.25 290);
     --chart-3: oklch(0.7 0.2 200);
     --chart-4: oklch(0.65 0.2 155);

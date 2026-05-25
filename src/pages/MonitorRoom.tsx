@@ -1,5 +1,4 @@
-import { useEffect, useState, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useEffect, useState, useRef, useMemo, useCallback, Suspense, lazy } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { useRoomStore } from "@/stores/roomStore";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,14 +38,22 @@ import { ko } from "date-fns/locale";
 import { toast } from "sonner";
 import { ShareDialog } from "@/components/shared/ShareDialog";
 import { LiveStudentCard } from "@/components/dashboard/LiveStudentCard";
+import { AdvisoryWidget } from "@/components/dashboard/AdvisoryWidget";
 import { NotificationCenter, type Notification } from "@/components/dashboard/NotificationCenter";
 import { getSentimentInfo } from "@/lib/sentimentAnalyzer";
 import { generateAllSummaries } from "@/lib/sessionSummary";
 import type { StudentSessionSummary } from "@/types";
 import ReactMarkdown from "react-markdown";
-import cloud from "d3-cloud";
-import { RoomRepository } from "@/repositories/roomRepository";
+import { RoomRepository, StudentRepository } from "@/repositories/roomRepository";
 import { checkIsOnline } from "@/lib/presence";
+
+const PRAISE_BADGES = [
+  { badgeId: "creative", label: "창의성 대장", emoji: "💡", color: "bg-amber-500/10 hover:bg-amber-500/20 text-amber-600 dark:text-amber-400 border-amber-500/20" },
+  { badgeId: "logical", label: "논리적인 답변", emoji: "🧠", color: "bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-600 dark:text-indigo-400 border-indigo-500/20" },
+  { badgeId: "explorer", label: "도전 정신 우수", emoji: "🔥", color: "bg-destructive/10 hover:bg-destructive/20 text-destructive border-destructive/20" },
+  { badgeId: "focused", label: "집중력 최고", emoji: "🌟", color: "bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-600 dark:text-yellow-400 border-yellow-500/20" },
+  { badgeId: "socratic_peer", label: "소크라테스 동반자", emoji: "🏛️", color: "bg-purple-500/10 hover:bg-purple-500/20 text-purple-600 dark:text-purple-400 border-purple-500/20" },
+];
 
 function StudentListItem({ student, isSelected, onClick, onToggleFreeze, isOnline }: {
   student: Student; isSelected: boolean; onClick: () => void; onToggleFreeze: (e: React.MouseEvent) => void; isOnline: boolean;
@@ -89,132 +96,52 @@ function StudentListItem({ student, isSelected, onClick, onToggleFreeze, isOnlin
   );
 }
 
-function ResponsiveWordCloud({ keywords, tick = 0 }: { keywords: [string, number][]; tick?: number }) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
-  const [cloudWords, setCloudWords] = useState<any[]>([]);
+// Cache and helper for modern color format -> rgb conversion (html2canvas compatibility with Tailwind v4)
+const modernColorCache = new Map<string, string>();
+let tempCanvas: HTMLCanvasElement | null = null;
+let tempCtx: CanvasRenderingContext2D | null = null;
 
-  // 컨테이너 크기 측정 (ResizeObserver 사용)
-  useEffect(() => {
-    const el = containerRef.current;
-    if (!el) return;
-
-    const measure = () => {
-      const w = el.clientWidth;
-      const h = el.clientHeight;
-      if (w > 0 && h > 0) setDims({ w, h });
-    };
-
-    const t1 = setTimeout(measure, 50);
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => { clearTimeout(t1); ro.disconnect(); };
-  }, []);
-  
-  const width = dims?.w ?? 0;
-  const height = dims?.h ?? 0;
-
-  // 워드클라우드 레이아웃 계산
-  useEffect(() => {
-    if (width === 0 || height === 0 || keywords.length === 0) return;
-
-    let seed = 42 + tick * 10;
-    const random = () => {
-      seed = (seed * 9301 + 49297) % 233280;
-      return seed / 233280;
-    };
-
-    const layout = cloud()
-      .size([width, height])
-      .words(keywords.map(([text, value]) => ({ text, value })))
-      .padding(8)
-      .rotate(() => (random() > 0.8 ? (random() > 0.5 ? 90 : -90) : 0))
-      .font("Pretendard, sans-serif")
-      .fontWeight("800")
-      .fontSize((d: any) => Math.min(16 + Math.pow(d.value, 0.7) * 15, 65))
-      .random(random)
-      .on("end", (computedWords: any) => {
-        setCloudWords(computedWords);
-      });
-      
-    layout.start();
-  }, [width, height, keywords, tick]);
-
-  if (width === 0 || height === 0) {
-    return <div ref={containerRef} className="w-full h-full min-h-[300px]" />;
-  }
-
-  const twColors = ["#6366f1", "#ec4899", "#14b8a6", "#f59e0b", "#8b5cf6", "#ef4444", "#0ea5e9", "#10b981"];
-
+function isModernColor(val: string): boolean {
+  const v = val.toLowerCase();
   return (
-    <div ref={containerRef} className="w-full h-full flex items-center justify-center font-sans dynamic-wordcloud overflow-hidden relative" style={{ minHeight: '300px' }}>
-      <style>
-        {`
-          .dynamic-wordcloud span {
-            cursor: pointer;
-            position: absolute;
-            white-space: nowrap;
-            line-height: 1;
-          }
-          .dynamic-wordcloud span:hover {
-            filter: drop-shadow(0px 4px 10px rgba(0,0,0,0.3)) brightness(1.2);
-            -webkit-text-stroke: 0.5px currentColor;
-            opacity: 1 !important;
-            z-index: 10;
-          }
-        `}
-      </style>
-      <div style={{ position: 'relative', width, height }}>
-        <AnimatePresence>
-          {cloudWords.map((w, i) => (
-            <motion.span
-              key={w.text}
-              initial={{
-                opacity: 0,
-                scale: 0.1,
-                left: `${width / 2}px`,
-                top: `${height / 2}px`,
-                rotate: 0,
-                x: "-50%",
-                y: "-50%"
-              }}
-              animate={{
-                opacity: 1,
-                scale: 1,
-                left: `${width / 2 + w.x}px`,
-                top: `${height / 2 + w.y}px`,
-                rotate: w.rotate,
-                fontSize: `${w.size}px`,
-                color: twColors[(i + tick) % twColors.length],
-                x: "-50%",
-                y: "-50%"
-              }}
-              exit={{
-                opacity: 0,
-                scale: 0.1,
-                left: `${width / 2}px`,
-                top: `${height / 2}px`,
-                rotate: 0
-              }}
-              transition={{
-                type: "spring",
-                bounce: 0.2,
-                duration: 1.5,
-                opacity: { duration: 0.6 }
-              }}
-              style={{
-                fontFamily: w.font,
-                fontWeight: w.weight,
-              }}
-            >
-              {w.text}
-            </motion.span>
-          ))}
-        </AnimatePresence>
-      </div>
-    </div>
+    v.includes("oklch") ||
+    v.includes("oklab") ||
+    v.includes("color-mix") ||
+    v.includes("lab(") ||
+    v.includes("lch(") ||
+    v.includes("hwb(")
   );
 }
+
+function modernColorToRgb(colorStr: string): string {
+  if (modernColorCache.has(colorStr)) {
+    return modernColorCache.get(colorStr)!;
+  }
+  try {
+    if (!tempCanvas) {
+      tempCanvas = document.createElement("canvas");
+      tempCanvas.width = 1;
+      tempCanvas.height = 1;
+      tempCtx = tempCanvas.getContext("2d", { willReadFrequently: true });
+    }
+    if (tempCtx) {
+      tempCtx.clearRect(0, 0, 1, 1);
+      tempCtx.fillStyle = colorStr;
+      tempCtx.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = tempCtx.getImageData(0, 0, 1, 1).data;
+      const rgbStr = a === 255 
+        ? `rgb(${r}, ${g}, ${b})` 
+        : `rgba(${r}, ${g}, ${b}, ${a / 255})`;
+      modernColorCache.set(colorStr, rgbStr);
+      return rgbStr;
+    }
+  } catch (e) {
+    console.warn("Failed to convert modern color:", colorStr, e);
+  }
+  return colorStr;
+}
+
+const ResponsiveWordCloud = lazy(() => import("@/components/dashboard/ResponsiveWordCloud"));
 
 export function MonitorRoom() {
   const { roomId } = useParams<{ roomId: string }>();
@@ -222,6 +149,11 @@ export function MonitorRoom() {
   const { currentRoom, students, subscribeToRoom, subscribeToStudents, updateRoomStatus } = useRoomStore();
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [allMessages, setAllMessages] = useState<Message[]>([]);
+  const [showAllMessages, setShowAllMessages] = useState(false);
+
+  useEffect(() => {
+    setShowAllMessages(false);
+  }, [selectedStudentId]);
 
   const [quizContent, setQuizContent] = useState("");
   const [broadcastType, setBroadcastType] = useState<"notice" | "quiz">("notice");
@@ -232,11 +164,63 @@ export function MonitorRoom() {
   const [isSummaryLoading, setIsSummaryLoading] = useState(false);
   const [isSummaryOpen, setIsSummaryOpen] = useState(false);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [isExporting, setIsExporting] = useState(false);
   
   const [teacherMessage, setTeacherMessage] = useState("");
   const [wcTick, setWcTick] = useState(0);
   const [presenceNow, setPresenceNow] = useState(new Date());
   const detailChatRef = useRef<HTMLDivElement>(null);
+
+  // 1. 금칙어 감지 메시지 및 단어 빈도수 캐싱
+  const { flaggedMsgs, sortedWordCounts } = useMemo(() => {
+    const flagged = allMessages.filter(m => m.role === "system" && m.flaggedWord);
+    const counts: Record<string, number> = {};
+    flagged.forEach(m => {
+      if (m.flaggedWord) {
+        counts[m.flaggedWord] = (counts[m.flaggedWord] || 0) + 1;
+      }
+    });
+    const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    return { flaggedMsgs: flagged, sortedWordCounts: sorted };
+  }, [allMessages]);
+
+  // 2. 워드클라우드용 핵심 키워드 계산 캐싱
+  const topKeywords = useMemo(() => {
+    const stopWords = new Set([
+      "그리고", "그런데", "이거", "저거", "그거", "왜냐하면", "수", "것", "등", "및", "네", "아니오", "알겠습니다", "선생님", "질문", "진짜", "너무", "많이", "근데", "저는", "제가", "그럼",
+      "있", "없", "같", "그렇", "어떤", "무슨", "어느", "어디", "누구", "언제", "무엇", "왜", "가장", "아주", "매우", "조금", "약간", "지금", "이제", "여기", "저기", "거기", "우리", "너희", "그들", "오늘", "내일", "어제", "먼저", "처음", "같이", "함께", "한눈", "알려", "주세", "보고", "대해", "위해",
+      "이런", "저런", "그런", "다른", "모든", "어떻", "알겠", "모르", "안녕", "반갑", "부탁", "감사", "고맙", "혹시", "의미",
+      "안", "못", "참", "잘", "더", "다", "또", "좀", "다시", "바로", "직접", "항상", "자주", "가끔", "얼마나",
+      "명", "개", "번", "시", "분", "초", "원", "살", "월", "일", "년", "볼까", "텐데", "괜찮", "약속", "필요", "사용", "나타"
+    ]);
+    const wordsCount: Record<string, number> = {};
+    allMessages.forEach(m => {
+      if (m.role === "student" || m.role === "assistant" || m.role === "teacher") {
+        const cleanContent = m.content.replace(/\[HINT_REQUEST\]\s*/g, "");
+        const words = cleanContent.split(/[\s,.\?!~"'\(\)\[\]]+/);
+        words.forEach(w => {
+          let cleanW = w.replace(/들$/, "");
+          const suffix2 = /^(.*?)(에서|으로|까지|부터|입니다|습니다|어요|아요|듯이|처럼|마다|보다|로서|로써|라고|다는|라는|한다|이다|하다|하기|하러|인지|인데|할까|될까|위해|대해|주세|주세요|알려줘|알려|어떻게|무엇|그렇다면|없다면|있다면|있을까|없을까|있어|없어|있고|없고|같아|같아요|같다|있습|없습|하는|되는|있는|없는|된|한|할|될|그려진|나타낸|사용하|의미하|필요한|어려울|약속된)$/;
+          const suffix1 = /^(.*?)(은|는|이|가|을|를|에|의|로|과|와|도|만|야|아|고|면|며|지|네|요)$/;
+
+          const m2 = cleanW.match(suffix2);
+          if (m2 && m2[1].length >= 1) {
+            cleanW = m2[1];
+          } else {
+            const m1 = cleanW.match(suffix1);
+            if (m1 && m1[1].length >= 2) {
+              cleanW = m1[1];
+            }
+          }
+
+          if (cleanW.length > 1 && !stopWords.has(cleanW) && !/^[0-9]+$/.test(cleanW) && !/^[ㄱ-ㅎㅏ-ㅣ]+$/.test(cleanW)) {
+            wordsCount[cleanW] = (wordsCount[cleanW] || 0) + 1;
+          }
+        });
+      }
+    });
+    return Object.entries(wordsCount).sort((a, b) => b[1] - a[1]).slice(0, 45);
+  }, [allMessages]);
 
   // 워드클라우드 주기적 레이아웃 변경 (8초마다)
   useEffect(() => {
@@ -309,6 +293,19 @@ export function MonitorRoom() {
   }, [students]);
 
   useEffect(() => {
+    if (currentRoom?.themeColor) {
+      import("@/lib/theme").then(({ applyThemeColor }) => {
+        applyThemeColor(currentRoom.themeColor as any);
+      });
+    }
+    return () => {
+      import("@/lib/theme").then(({ applyThemeColor }) => {
+        applyThemeColor(undefined);
+      });
+    };
+  }, [currentRoom?.themeColor]);
+
+  useEffect(() => {
     if (!roomId) return;
     const u1 = subscribeToRoom(roomId);
     const u2 = subscribeToStudents(roomId);
@@ -327,6 +324,55 @@ export function MonitorRoom() {
   const studentMessages = selectedStudentId 
     ? allMessages.filter(m => m.studentId === selectedStudentId || (m.role === "system" && m.studentId === "all")) 
     : [];
+
+  // ─── Phase 18: 메시지 grouping useMemo 및 stable callbacks ───
+  const messagesByStudent = useMemo(() => {
+    const map: Record<string, Message[]> = {};
+    // initialize for all students to avoid undefined access
+    students.forEach(s => {
+      map[s.id] = [];
+    });
+    
+    // system all messages
+    const systemAll = allMessages.filter(m => m.role === "system" && m.studentId === "all");
+    
+    allMessages.forEach(m => {
+      if (m.studentId && m.studentId !== "all") {
+        if (!map[m.studentId]) map[m.studentId] = [];
+        map[m.studentId].push(m);
+      }
+    });
+
+    // Merge systemAll messages and sort
+    students.forEach(s => {
+      if (systemAll.length > 0) {
+        map[s.id] = [...map[s.id], ...systemAll].sort((a, b) => {
+          const tA = a.timestamp?.toMillis ? a.timestamp.toMillis() : (a.timestamp?.seconds ? a.timestamp.seconds * 1000 : 0);
+          const tB = b.timestamp?.toMillis ? b.timestamp.toMillis() : (b.timestamp?.seconds ? b.timestamp.seconds * 1000 : 0);
+          return tA - tB;
+        });
+      } else {
+        map[s.id].sort((a, b) => {
+          const tA = a.timestamp?.toMillis ? a.timestamp.toMillis() : (a.timestamp?.seconds ? a.timestamp.seconds * 1000 : 0);
+          const tB = b.timestamp?.toMillis ? b.timestamp.toMillis() : (b.timestamp?.seconds ? b.timestamp.seconds * 1000 : 0);
+          return tA - tB;
+        });
+      }
+    });
+    return map;
+  }, [students, allMessages]);
+
+  const handleStudentClick = useCallback((id: string) => {
+    setSelectedStudentId(id);
+    setActiveTab("chat");
+  }, []);
+
+  const handleStudentFreeze = useCallback((id: string) => {
+    const student = students.find(s => s.id === id);
+    if (student && currentRoom) {
+      useRoomStore.getState().toggleFreezeStudent(currentRoom.id, id, !student.isFrozen);
+    }
+  }, [students, currentRoom]);
 
   // 학생 상세 채팅 스크롤 자동 하단 이동
   useEffect(() => {
@@ -364,146 +410,90 @@ export function MonitorRoom() {
 
   const handleExportPDF = async () => {
     if (!currentRoom) return;
-    try {
-      const { default: jsPDF } = await import("jspdf");
-      const pdf = new jsPDF("p", "mm", "a4");
-      const pageW = pdf.internal.pageSize.getWidth();
-      let y = 20;
-      const lm = 15; // left margin
-
-      // Helper: add page if needed
-      const checkPage = (needed: number) => {
-        if (y + needed > 270) { pdf.addPage(); y = 20; }
+    setIsExporting(true);
+    toast.info("리포트를 고해상도 PDF로 준비하고 있습니다. 잠시만 기다려 주세요... 📄");
+    
+    // Wait for DOM to render the hidden template
+    setTimeout(async () => {
+      // Intercept window.getComputedStyle to translate modern color formats (oklch, oklab, color-mix, etc.) to rgb for html2canvas compatibility with Tailwind v4
+      const originalGetComputedStyle = window.getComputedStyle;
+      window.getComputedStyle = (el, pseudoElt) => {
+        const style = originalGetComputedStyle(el, pseudoElt);
+        return new Proxy(style, {
+          get(target, prop) {
+            if (prop === "getPropertyValue") {
+              return function (propertyName: string) {
+                const val = target.getPropertyValue(propertyName);
+                if (typeof val === "string" && isModernColor(val)) {
+                  return modernColorToRgb(val);
+                }
+                return val;
+              };
+            }
+            const value = Reflect.get(target, prop);
+            if (typeof value === "string" && isModernColor(value)) {
+              return modernColorToRgb(value);
+            }
+            if (typeof value === "function") {
+              return value.bind(target);
+            }
+            return value;
+          }
+        }) as CSSStyleDeclaration;
       };
 
-      // Title
-      pdf.setFontSize(20);
-      pdf.setFont("helvetica", "bold");
-      pdf.text(currentRoom.title, pageW / 2, y, { align: "center" });
-      y += 8;
-      pdf.setFontSize(10);
-      pdf.setFont("helvetica", "normal");
-      pdf.text(`${currentRoom.subject} | ${currentRoom.gradeLevel} | ${new Date().toLocaleDateString("ko-KR")}`, pageW / 2, y, { align: "center" });
-      y += 12;
+      try {
+        const { default: jsPDF } = await import("jspdf");
+        const { default: html2canvas } = await import("html2canvas");
 
-      // Stats
-      pdf.setFontSize(12);
-      pdf.setFont("helvetica", "bold");
-      pdf.text("수업 통계", lm, y); y += 7;
-      pdf.setFontSize(10);
-      pdf.setFont("helvetica", "normal");
-      const statsText = [
-        `전체 학생: ${students.length}명 (접속: ${onlineStudents.length}명)`,
-        `총 메시지: ${allMessages.length}개`,
-        `도움 요청: ${helpNeeded.length}건  |  금칙어 감지: ${flaggedStudents.length}건`,
-      ];
-      statsText.forEach(t => { pdf.text(t, lm, y); y += 5; });
-      y += 5;
-
-      // Learning Goals
-      const goals = currentRoom.learningGoals ?? [];
-      if (goals.length > 0) {
-        checkPage(30);
-        pdf.setFontSize(12);
-        pdf.setFont("helvetica", "bold");
-        pdf.text("학습 목표별 달성 현황", lm, y); y += 7;
-        pdf.setFontSize(10);
-        pdf.setFont("helvetica", "normal");
-        goals.forEach((goal, idx) => {
-          checkPage(15);
-          const achieved = students.filter(s => (s.goalProgress?.[goal.id] ?? 0) >= 70).length;
-          const avg = students.length > 0
-            ? Math.round(students.reduce((sum, s) => sum + (s.goalProgress?.[goal.id] ?? 0), 0) / students.length)
-            : 0;
-          pdf.text(`${idx + 1}. ${goal.text}`, lm, y); y += 5;
-          pdf.text(`   평균 달성률: ${avg}%  |  달성: ${achieved}/${students.length}명`, lm, y); y += 6;
-        });
-        y += 3;
-      }
-
-      // Student Progress Table
-      if (students.length > 0 && goals.length > 0) {
-        checkPage(20);
-        pdf.setFontSize(12);
-        pdf.setFont("helvetica", "bold");
-        pdf.text("학생별 달성 현황", lm, y); y += 7;
-        pdf.setFontSize(9);
-        pdf.setFont("helvetica", "bold");
-        let header = "이름".padEnd(12);
-        goals.forEach((_, i) => header += `목표${i + 1}`.padEnd(8));
-        header += "평균";
-        pdf.text(header, lm, y); y += 5;
-        pdf.setFont("helvetica", "normal");
-        students.forEach(s => {
-          checkPage(6);
-          let row = s.nickname.slice(0, 8).padEnd(12);
-          let total = 0;
-          goals.forEach(g => {
-            const val = s.goalProgress?.[g.id] ?? 0;
-            total += val;
-            row += `${val}%`.padEnd(8);
-          });
-          row += `${Math.round(total / goals.length)}%`;
-          pdf.text(row, lm, y); y += 4.5;
-        });
-        y += 5;
-      }
-
-      // AI Summaries
-      if (sessionSummaries.length > 0) {
-        checkPage(20);
-        pdf.setFontSize(12);
-        pdf.setFont("helvetica", "bold");
-        pdf.text("AI 학생별 세션 요약", lm, y); y += 7;
-        sessionSummaries.forEach(summary => {
-          checkPage(30);
-          pdf.setFontSize(10);
-          pdf.setFont("helvetica", "bold");
-          pdf.text(summary.nickname, lm, y); y += 5;
-          pdf.setFont("helvetica", "normal");
-          pdf.setFontSize(9);
-          const fields = [
-            { label: "주요 질문", val: summary.mainQuestions },
-            { label: "취약점", val: summary.weakPoints },
-            { label: "달성 목표", val: summary.achievedGoals },
-            { label: "종합 평가", val: summary.overallAssessment },
-          ];
-          fields.forEach(f => {
-            checkPage(10);
-            const lines = pdf.splitTextToSize(`[${f.label}] ${f.val}`, pageW - 2 * lm);
-            pdf.text(lines, lm, y);
-            y += lines.length * 4 + 2;
-          });
-          y += 3;
-        });
-      }
-
-      // Top Keywords
-      const stopWords = new Set(["그리고", "그런데", "이거", "저거", "그거", "왜냐하면", "이", "그", "저", "수", "것", "등", "및", "네"]);
-      const wordsCount: Record<string, number> = {};
-      allMessages.forEach(m => {
-        if (m.role === "student") {
-          const cleanContent = m.content.replace(/\[HINT_REQUEST\]\s*/g, "");
-          cleanContent.split(/[\s,.?!]+/).filter(w => w.length > 1 && !stopWords.has(w)).forEach(w => wordsCount[w] = (wordsCount[w] || 0) + 1);
+        const element = document.getElementById("pdf-report-template");
+        if (!element) {
+          toast.error("리포트 템플릿을 생성하지 못했습니다.");
+          setIsExporting(false);
+          return;
         }
-      });
-      const topKw = Object.entries(wordsCount).sort((a, b) => b[1] - a[1]).slice(0, 10);
-      if (topKw.length > 0) {
-        checkPage(15);
-        pdf.setFontSize(12);
-        pdf.setFont("helvetica", "bold");
-        pdf.text("핵심 키워드", lm, y); y += 7;
-        pdf.setFontSize(10);
-        pdf.setFont("helvetica", "normal");
-        pdf.text(topKw.map(([w, c]) => `${w}(${c})`).join("  "), lm, y);
-      }
 
-      pdf.save(`${currentRoom.title}_세션리포트_${new Date().toLocaleDateString("ko-KR")}.pdf`);
-      toast.success("PDF 리포트가 생성되었습니다.");
-    } catch (error) {
-      console.error("PDF export failed:", error);
-      toast.error("PDF 생성 중 오류가 발생했습니다.");
-    }
+        const canvas = await html2canvas(element, {
+          scale: 2, // High resolution retina quality
+          useCORS: true,
+          logging: false,
+          allowTaint: true,
+          backgroundColor: "#ffffff",
+        });
+
+        const imgData = canvas.toDataURL("image/jpeg", 0.95);
+        const pdf = new jsPDF("p", "mm", "a4");
+        const imgWidth = 210; // A4 width in mm
+        const pageHeight = 297; // A4 height in mm
+        const imgHeight = (canvas.height * imgWidth) / canvas.width;
+        let heightLeft = imgHeight;
+        let position = 0;
+
+        // First page
+        pdf.addImage(imgData, "JPEG", 0, position, imgWidth, imgHeight);
+        heightLeft -= pageHeight;
+
+        // Subsequent pages if height overflows
+        while (heightLeft >= 0) {
+          position = heightLeft - imgHeight;
+          pdf.addPage();
+          pdf.addImage(imgData, "JPEG", 0, position, imgWidth, imgHeight);
+          heightLeft -= pageHeight;
+        }
+
+        const titleClean = currentRoom.title.replace(/\s+/g, "_");
+        const dateClean = new Date().toLocaleDateString("ko-KR").replace(/\s+/g, "");
+        pdf.save(`${titleClean}_Performance_Report_${dateClean}.pdf`);
+        toast.success("PDF 리포트가 성공적으로 다운로드되었습니다! 🚀");
+      } catch (error) {
+        console.error("PDF export failed:", error);
+        toast.error("PDF 생성 중 오류가 발생했습니다.");
+      } finally {
+        // Restore original getComputedStyle
+        window.getComputedStyle = originalGetComputedStyle;
+        setIsExporting(false);
+      }
+    }, 500);
   };
 
   const onlineStudents = students.filter((s) => checkIsOnline(s, presenceNow));
@@ -591,7 +581,16 @@ export function MonitorRoom() {
             <div className="p-2 space-y-1">
               {students.length === 0 ? (
                 <div className="p-4 text-center text-sm text-muted-foreground"><Users className="mx-auto mb-2 h-8 w-8 opacity-30" />아직 입장한 학생이 없습니다</div>
-              ) : students.map((s) => <StudentListItem key={s.id} student={s} isSelected={selectedStudentId === s.id} onClick={() => { setSelectedStudentId(s.id); setActiveTab("chat"); }} onToggleFreeze={(e) => { e.stopPropagation(); useRoomStore.getState().toggleFreezeStudent(currentRoom!.id, s.id, !s.isFrozen); }} isOnline={checkIsOnline(s, presenceNow)} />)}
+              ) : students.map((s) => (
+                <StudentListItem 
+                  key={s.id} 
+                  student={s} 
+                  isSelected={selectedStudentId === s.id} 
+                  onClick={() => handleStudentClick(s.id)} 
+                  onToggleFreeze={(e) => { e.stopPropagation(); handleStudentFreeze(s.id); }} 
+                  isOnline={checkIsOnline(s, presenceNow)} 
+                />
+              ))}
             </div>
           </ScrollArea>
         </div>
@@ -620,36 +619,45 @@ export function MonitorRoom() {
               </div>
             </div>
 
-            <TabsContent value="live-grid" className="flex-1 p-6 overflow-auto">
+            <TabsContent value="live-grid" className="flex-1 p-6 overflow-hidden flex flex-col md:flex-row gap-6 min-h-0">
               {students.length === 0 ? (
-                <div className="flex h-full items-center justify-center text-muted-foreground">
+                <div className="flex-1 flex h-full items-center justify-center text-muted-foreground">
                   <div className="text-center">
                     <Users className="mx-auto mb-3 h-12 w-12 opacity-20" />
                     <p className="text-sm">아직 입장한 학생이 없습니다</p>
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {students.map(student => {
-                    const recentMessages = allMessages
-                      .filter(m => m.studentId === student.id || (m.role === "system" && m.studentId === "all"));
-                    return (
-                      <LiveStudentCard 
-                        key={student.id} 
-                        student={student} 
-                        messages={recentMessages}
-                        isOnline={checkIsOnline(student, presenceNow)}
-                        onClick={(id) => {
-                          setSelectedStudentId(id);
-                          setActiveTab("chat");
-                        }} 
-                        onToggleFreeze={(id) => {
-                          useRoomStore.getState().toggleFreezeStudent(currentRoom!.id, id, !student.isFrozen);
-                        }}
-                      />
-                    );
-                  })}
-                </div>
+                <>
+                  {/* Left Column: Live Grid */}
+                  <div className="flex-1 overflow-y-auto pr-1">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+                      {students.map(student => (
+                        <LiveStudentCard 
+                          key={student.id} 
+                          student={student} 
+                          messages={messagesByStudent[student.id] || []}
+                          isOnline={checkIsOnline(student, presenceNow)}
+                          onClick={handleStudentClick} 
+                          onToggleFreeze={handleStudentFreeze}
+                        />
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Right Column: Advisory Widget */}
+                  <div className="w-full md:w-80 shrink-0 h-full max-h-full overflow-hidden flex flex-col">
+                    <AdvisoryWidget 
+                      students={students}
+                      allMessages={allMessages}
+                      presenceNow={presenceNow}
+                      onSelectStudent={(id) => {
+                        setSelectedStudentId(id);
+                        setActiveTab("chat");
+                      }}
+                    />
+                  </div>
+                </>
               )}
             </TabsContent>
 
@@ -709,46 +717,7 @@ export function MonitorRoom() {
                 ];
                 const pieData = pieDataRaw.filter(d => d.value > 0);
                 const PIE_COLORS = pieData.map(d => d.color);
-
-                // Compute Top Keywords
-                const stopWords = new Set([
-                  "그리고", "그런데", "이거", "저거", "그거", "왜냐하면", "수", "것", "등", "및", "네", "아니오", "알겠습니다", "선생님", "질문", "진짜", "너무", "많이", "근데", "저는", "제가", "그럼",
-                  "있", "없", "같", "그렇", "어떤", "무슨", "어느", "어디", "누구", "언제", "무엇", "왜", "가장", "아주", "매우", "조금", "약간", "지금", "이제", "여기", "저기", "거기", "우리", "너희", "그들", "오늘", "내일", "어제", "먼저", "처음", "같이", "함께", "한눈", "알려", "주세", "보고", "대해", "위해",
-                  "이런", "저런", "그런", "다른", "모든", "어떻", "알겠", "모르", "안녕", "반갑", "부탁", "감사", "고맙", "혹시", "의미",
-                  "안", "못", "참", "잘", "더", "다", "또", "좀", "다시", "바로", "직접", "항상", "자주", "가끔", "얼마나",
-                  "명", "개", "번", "시", "분", "초", "원", "살", "월", "일", "년", "볼까", "텐데", "괜찮", "약속", "필요", "사용", "나타"
-                ]);
-                const wordsCount: Record<string, number> = {};
-                allMessages.forEach(m => {
-                  if (m.role === "student" || m.role === "assistant" || m.role === "teacher") {
-                    const cleanContent = m.content.replace(/\[HINT_REQUEST\]\s*/g, "");
-                    const words = cleanContent.split(/[\s,.\?!~"'\(\)\[\]]+/);
-                    words.forEach(w => {
-                      let cleanW = w.replace(/들$/, ""); // 복수형 제거
-                      
-                      // 1차 어미/조사 분리 (동사성, 부사성, 긴 조사)
-                      const suffix2 = /^(.*?)(에서|으로|까지|부터|입니다|습니다|어요|아요|듯이|처럼|마다|보다|로서|로써|라고|다는|라는|한다|이다|하다|하기|하러|인지|인데|할까|될까|위해|대해|주세|주세요|알려줘|알려|어떻게|무엇|그렇다면|없다면|있다면|있을까|없을까|있어|없어|있고|없고|같아|같아요|같다|있습|없습|하는|되는|있는|없는|된|한|할|될|그려진|나타낸|사용하|의미하|필요한|어려울|약속된)$/;
-                      // 2차 기본 조사 분리
-                      const suffix1 = /^(.*?)(은|는|이|가|을|를|에|의|로|과|와|도|만|야|아|고|면|며|지|네|요)$/;
-
-                      const m2 = cleanW.match(suffix2);
-                      if (m2 && m2[1].length >= 1) {
-                        cleanW = m2[1];
-                      } else {
-                        const m1 = cleanW.match(suffix1);
-                        if (m1 && m1[1].length >= 2) {
-                          cleanW = m1[1];
-                        }
-                      }
-
-                      // Allow English, exclude standalone numbers and Korean single alphabets
-                      if (cleanW.length > 1 && !stopWords.has(cleanW) && !/^[0-9]+$/.test(cleanW) && !/^[ㄱ-ㅎㅏ-ㅣ]+$/.test(cleanW)) {
-                        wordsCount[cleanW] = (wordsCount[cleanW] || 0) + 1;
-                      }
-                    });
-                  }
-                });
-                const topKeywords = Object.entries(wordsCount).sort((a, b) => b[1] - a[1]).slice(0, 45);
+                // topKeywords is now cached via useMemo at the component level
 
                 return (
                   <>
@@ -837,7 +806,9 @@ export function MonitorRoom() {
                     </CardHeader>
                     <CardContent className="h-[350px] flex items-center justify-center overflow-hidden w-full p-2">
                       {topKeywords.length > 0 ? (
-                        <ResponsiveWordCloud keywords={topKeywords} tick={wcTick} />
+                        <Suspense fallback={<div className="h-[300px] flex items-center justify-center text-sm text-muted-foreground animate-pulse">워드클라우드 분석 중...</div>}>
+                          <ResponsiveWordCloud keywords={topKeywords} tick={wcTick} />
+                        </Suspense>
                       ) : (
                         <div className="text-sm text-muted-foreground">
                           아직 대화 데이터가 충분하지 않습니다.
@@ -852,17 +823,7 @@ export function MonitorRoom() {
 
               {/* Banned Word Trigger Logs Dashboard */}
               {(() => {
-                const flaggedMsgs = allMessages.filter(m => m.role === "system" && m.flaggedWord);
                 if (flaggedMsgs.length === 0) return null;
-
-                // Aggregate frequency count
-                const counts: Record<string, number> = {};
-                flaggedMsgs.forEach(m => {
-                  if (m.flaggedWord) {
-                    counts[m.flaggedWord] = (counts[m.flaggedWord] || 0) + 1;
-                  }
-                });
-                const sortedWordCounts = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
 
                 return (
                   <div className="mt-8 grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -931,6 +892,107 @@ export function MonitorRoom() {
                         </div>
                       </CardContent>
                     </Card>
+                  </div>
+                );
+              })()}
+
+              {/* ─── 실시간 돌발 퀴즈 현황판 (Live Quiz Tracker Board) ─── */}
+              {(() => {
+                const latestTeacherQuiz = [...allMessages]
+                  .reverse()
+                  .find((m) => m.role === "system" && m.type === "quiz");
+
+                if (!latestTeacherQuiz) return null;
+
+                const submittedStudents = students.filter(
+                  (s) => s.quizAnsweredFor === latestTeacherQuiz.id
+                );
+                const submissionRate = students.length > 0
+                  ? Math.round((submittedStudents.length / students.length) * 100)
+                  : 0;
+
+                return (
+                  <div className="mt-8 border-t border-border/30 pt-6">
+                    <h3 className="font-bold text-lg mb-4 flex items-center gap-2">
+                      <Lightbulb className="h-5 w-5 text-warning" />
+                      실시간 돌발 퀴즈 제출 현황
+                    </h3>
+                    <div className="grid gap-6 grid-cols-1 lg:grid-cols-3">
+                      {/* Left: Quiz Info and Summary Stats */}
+                      <Card className="border-border/50">
+                        <CardHeader className="pb-2">
+                          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                            <span>📝</span>
+                            최근 출제된 퀴즈 내용
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                          <div className="p-3 bg-muted/40 rounded-xl text-xs font-medium leading-relaxed whitespace-pre-wrap text-muted-foreground border border-border/20">
+                            {latestTeacherQuiz.content.replace(/📝 \*\*선생님의 퀴즈\*\*\n\n/g, "")}
+                          </div>
+                          <div className="flex gap-4 items-center justify-between">
+                            <div className="space-y-0.5">
+                              <p className="text-[10px] uppercase font-bold text-muted-foreground">제출률</p>
+                              <p className="text-3xl font-black text-indigo-600">{submissionRate}%</p>
+                            </div>
+                            <div className="text-right">
+                              <p className="text-[10px] uppercase font-bold text-muted-foreground">제출한 인원</p>
+                              <p className="text-base font-bold text-muted-foreground">
+                                <span className="text-indigo-600 font-extrabold">{submittedStudents.length}</span> / {students.length}명
+                              </p>
+                            </div>
+                          </div>
+                          <Progress value={submissionRate} className="h-2 [&>div]:bg-indigo-600" />
+                        </CardContent>
+                      </Card>
+
+                      {/* Right: Student submission details list */}
+                      <Card className="border-border/50 lg:col-span-2">
+                        <CardHeader className="pb-2">
+                          <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                            <span>👥</span>
+                            학생별 제출 답안 목록
+                          </CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <ScrollArea className="h-[180px]">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pr-3">
+                              {students.map((s) => {
+                                const submitted = s.quizAnsweredFor === latestTeacherQuiz.id;
+                                return (
+                                  <div
+                                    key={s.id}
+                                    className={`flex items-center justify-between p-2.5 rounded-xl border text-xs ${
+                                      submitted
+                                        ? "bg-indigo-50/20 border-indigo-100"
+                                        : "bg-muted/10 border-border/40 opacity-70"
+                                    }`}
+                                  >
+                                    <div className="flex items-center gap-2 min-w-0">
+                                      <div className={`h-1.5 w-1.5 rounded-full ${submitted ? "bg-indigo-500 animate-pulse" : "bg-muted-foreground/30"}`} />
+                                      <span className="font-bold truncate">{s.nickname}</span>
+                                    </div>
+                                    <div className="shrink-0 flex items-center gap-1.5">
+                                      {submitted ? (
+                                        <Badge
+                                          variant="outline"
+                                          className="bg-indigo-100/30 text-indigo-700 border-indigo-200/50 font-bold max-w-[120px] truncate"
+                                          title={s.quizAnswer ?? ""}
+                                        >
+                                          {s.quizAnswer}
+                                        </Badge>
+                                      ) : (
+                                        <span className="text-[10px] text-muted-foreground font-semibold">미제출</span>
+                                      )}
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </ScrollArea>
+                        </CardContent>
+                      </Card>
+                    </div>
                   </div>
                 );
               })()}
@@ -1049,53 +1111,102 @@ export function MonitorRoom() {
                       </CardContent>
                     </Card>
                   </div>
-                  <Card className="border-border/50 flex flex-col" style={{ maxHeight: 'calc(100vh - 340px)' }}>
+
+                  {/* 칭찬 배지 실시간 전송 위젯 */}
+                  <Card className="border-border/50 shrink-0 bg-card/60 backdrop-blur-sm shadow-sm">
+                    <CardContent className="p-3.5">
+                      <p className="text-xs font-bold text-muted-foreground mb-2.5 flex items-center gap-1.5">
+                        <Sparkles className="h-3.5 w-3.5 text-primary animate-pulse" />
+                        실시간 칭찬 배지 전송
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {PRAISE_BADGES.map((badge) => (
+                          <button
+                            key={badge.badgeId}
+                            onClick={async () => {
+                              try {
+                                await StudentRepository.sendPraiseBadge(currentRoom!.id, selectedStudentId, badge);
+                                toast.success(`${students.find(s => s.id === selectedStudentId)?.nickname} 학생에게 '${badge.label}' 배지를 보냈습니다! 🚀`);
+                              } catch (err) {
+                                console.error("Failed to send praise badge:", err);
+                                toast.error("배지 전송에 실패했습니다.");
+                              }
+                            }}
+                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border cursor-pointer transition-all hover:scale-105 active:scale-95 ${badge.color}`}
+                          >
+                            <span>{badge.emoji}</span>
+                            <span>{badge.label}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </CardContent>
+                  </Card>
+
+                  <Card className="border-border/50 flex flex-col" style={{ maxHeight: 'calc(100vh - 430px)' }}>
                     <CardHeader className="pb-3 border-b border-border/50 shrink-0"><CardTitle className="text-base flex items-center gap-2"><Eye className="h-4 w-4 text-primary" />{students.find((s) => s.id === selectedStudentId)?.nickname}님의 대화 내역</CardTitle></CardHeader>
                     <CardContent ref={detailChatRef} className="flex-1 p-0 overflow-y-auto"><div className="p-4 space-y-3">
-                      {studentMessages.length === 0 ? <p className="text-center text-sm text-muted-foreground py-8">아직 대화가 없습니다</p> : studentMessages.map((msg) => (
-                        <div key={msg.id} className={`flex ${msg.role === "student" ? "justify-end" : "justify-start"}`}>
-                          <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${
-                            msg.role === "student" 
-                              ? msg.content.includes("[HINT_REQUEST]")
-                                ? "bg-gradient-to-r from-amber-100 to-orange-100 text-amber-900 border border-amber-300 rounded-br-md"
-                                : "bg-primary text-primary-foreground rounded-br-md ml-auto" 
-                              : msg.role === "system" 
-                                ? msg.type === "quiz"
-                                  ? "bg-indigo-50 text-indigo-900 border border-indigo-200"
-                                  : msg.type === "notice"
-                                    ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
-                                    : "bg-destructive/10 text-destructive border border-destructive/25 font-medium" 
-                                : msg.role === "teacher"
-                                  ? "bg-blue-50 text-blue-900 border border-blue-200"
-                                  : "bg-muted rounded-bl-md"
-                          }`}>
-                            {msg.imageUrl && <img src={msg.imageUrl} alt="attached" className="max-w-full rounded-md mb-2 max-h-40 object-contain" />}
-                            {msg.role === "system" && msg.content.includes("AI 오류:") ? (
-                              "⚠️ 앗, AI 선생님과 연결이 잠시 끊어졌어요. 조금 뒤에 다시 시도해 주세요! 🥲"
-                            ) : msg.content.includes("[HINT_REQUEST]") ? (
-                              <div className="flex items-center gap-1.5 font-semibold">
-                                <span>💡</span>
-                                <span>{msg.content.replace(/\[HINT_REQUEST\]\s*/g, "")}</span>
+                      {studentMessages.length === 0 ? (
+                        <p className="text-center text-sm text-muted-foreground py-8">아직 대화가 없습니다</p>
+                      ) : (
+                        <>
+                          {studentMessages.length > 60 && !showAllMessages && (
+                            <div className="flex justify-center mb-3">
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="text-xs bg-primary/5 hover:bg-primary/10 border-primary/20 text-primary rounded-full px-4 py-1.5 cursor-pointer shadow-sm hover:scale-105 transition-all font-semibold"
+                                onClick={() => setShowAllMessages(true)}
+                              >
+                                💬 이전 대화 불러오기 (+{studentMessages.length - 60}개)
+                              </Button>
+                            </div>
+                          )}
+                          {(showAllMessages ? studentMessages : studentMessages.slice(-60)).map((msg) => (
+                            <div key={msg.id} className={`flex ${msg.role === "student" ? "justify-end" : "justify-start"}`}>
+                              <div className={`max-w-[80%] rounded-2xl px-4 py-2.5 text-sm ${
+                                msg.role === "student" 
+                                  ? msg.content.includes("[HINT_REQUEST]")
+                                    ? "bg-gradient-to-r from-amber-100 to-orange-100 text-amber-900 border border-amber-300 rounded-br-md"
+                                    : "bg-primary text-primary-foreground rounded-br-md ml-auto" 
+                                  : msg.role === "system" 
+                                    ? msg.type === "quiz"
+                                      ? "bg-indigo-50 text-indigo-900 border border-indigo-200"
+                                      : msg.type === "notice"
+                                        ? "bg-emerald-50 text-emerald-900 border border-emerald-200"
+                                        : "bg-destructive/10 text-destructive border border-destructive/25 font-medium" 
+                                    : msg.role === "teacher"
+                                      ? "bg-blue-50 text-blue-900 border border-blue-200"
+                                      : "bg-muted rounded-bl-md"
+                              }`}>
+                                {msg.imageUrl && <img src={msg.imageUrl} alt="attached" className="max-w-full rounded-md mb-2 max-h-40 object-contain" />}
+                                {msg.role === "system" && msg.content.includes("AI 오류:") ? (
+                                  "⚠️ 앗, AI 선생님과 연결이 잠시 끊어졌어요. 조금 뒤에 다시 시도해 주세요! 🥲"
+                                ) : msg.content.includes("[HINT_REQUEST]") ? (
+                                  <div className="flex items-center gap-1.5 font-semibold">
+                                    <span>💡</span>
+                                    <span>{msg.content.replace(/\[HINT_REQUEST\]\s*/g, "")}</span>
+                                  </div>
+                                ) : msg.role === "system" && (msg.type === "quiz" || msg.type === "notice") ? (
+                                  <div className="prose prose-sm max-w-none [&>p]:mb-1 [&>p:last-child]:mb-0 whitespace-pre-wrap">
+                                    <ReactMarkdown>{msg.content}</ReactMarkdown>
+                                  </div>
+                                ) : msg.role === "assistant" ? (
+                                  <div className="prose prose-sm max-w-none [&>p]:mb-1 [&>p:last-child]:mb-0 whitespace-pre-wrap">
+                                    <ReactMarkdown>{msg.content}</ReactMarkdown>
+                                  </div>
+                                ) : msg.role === "teacher" ? (
+                                  <div className="flex items-center gap-2">
+                                    <span className="text-blue-500">👨‍🏫</span>
+                                    <span className="font-medium whitespace-pre-wrap">{msg.content}</span>
+                                  </div>
+                                ) : (
+                                  <span className="whitespace-pre-wrap">{msg.content.replace(/\[HINT_REQUEST\]\s*/g, "")}</span>
+                                )}
                               </div>
-                            ) : msg.role === "system" && (msg.type === "quiz" || msg.type === "notice") ? (
-                              <div className="prose prose-sm max-w-none [&>p]:mb-1 [&>p:last-child]:mb-0 whitespace-pre-wrap">
-                                <ReactMarkdown>{msg.content}</ReactMarkdown>
-                              </div>
-                            ) : msg.role === "assistant" ? (
-                              <div className="prose prose-sm max-w-none [&>p]:mb-1 [&>p:last-child]:mb-0 whitespace-pre-wrap">
-                                <ReactMarkdown>{msg.content}</ReactMarkdown>
-                              </div>
-                            ) : msg.role === "teacher" ? (
-                              <div className="flex items-center gap-2">
-                                <span className="text-blue-500">👨‍🏫</span>
-                                <span className="font-medium whitespace-pre-wrap">{msg.content}</span>
-                              </div>
-                            ) : (
-                              <span className="whitespace-pre-wrap">{msg.content.replace(/\[HINT_REQUEST\]\s*/g, "")}</span>
-                            )}
-                          </div>
-                        </div>
-                      ))}
+                            </div>
+                          ))}
+                        </>
+                      )}
                     </div></CardContent>
                     
                     {/* Teacher Chat Input */}
@@ -1184,6 +1295,174 @@ export function MonitorRoom() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* ─── Premium PDF Report Template (Off-screen render during export) ─── */}
+      {isExporting && (
+        <div 
+          id="pdf-report-template" 
+          className="bg-white text-slate-800 p-10 flex flex-col gap-6"
+          style={{ 
+            position: "absolute", 
+            left: "-9999px", 
+            top: "-9999px", 
+            width: "800px",
+            zIndex: -9999,
+            fontFamily: "Pretendard, system-ui, sans-serif"
+          }}
+        >
+          {/* Header */}
+          <div className="border-b-2 border-indigo-200 pb-5 flex justify-between items-end">
+            <div>
+              <h1 className="text-2xl font-black text-indigo-600 leading-tight">{currentRoom.title}</h1>
+              <p className="text-sm text-slate-500 mt-1.5 font-semibold">
+                {currentRoom.subject} · {currentRoom.gradeLevel} · 담당 교사: {currentRoom.teacherName} 선생님
+              </p>
+            </div>
+            <div className="text-right shrink-0">
+              <p className="text-[10px] font-black text-indigo-400 uppercase tracking-widest">EduChat Performance Report</p>
+              <p className="text-xs font-bold text-slate-600 mt-1">{new Date().toLocaleDateString("ko-KR")}</p>
+            </div>
+          </div>
+
+          {/* Stats Grid */}
+          <div className="grid grid-cols-4 gap-4">
+            <div className="border border-slate-100 bg-slate-50/70 rounded-2xl p-4 text-center">
+              <p className="text-xs font-bold text-slate-400 mb-1">전체 학생 수</p>
+              <p className="text-xl font-black text-indigo-600">{students.length}명</p>
+              <p className="text-[10px] text-slate-500 mt-0.5">온라인: {onlineStudents.length}명</p>
+            </div>
+            <div className="border border-slate-100 bg-slate-50/70 rounded-2xl p-4 text-center">
+              <p className="text-xs font-bold text-slate-400 mb-1">전체 메시지 수</p>
+              <p className="text-xl font-black text-slate-800">{allMessages.length}개</p>
+            </div>
+            <div className="border border-slate-100 bg-slate-50/70 rounded-2xl p-4 text-center">
+              <p className="text-xs font-bold text-slate-400 mb-1">도움 요청 수</p>
+              <p className="text-xl font-black text-amber-500">{helpNeeded.length}건</p>
+            </div>
+            <div className="border border-slate-100 bg-slate-50/70 rounded-2xl p-4 text-center">
+              <p className="text-xs font-bold text-slate-400 mb-1">경고 감지 수</p>
+              <p className="text-xl font-black text-red-500">{flaggedStudents.length}건</p>
+            </div>
+          </div>
+
+          {/* Learning Goals */}
+          <div className="space-y-3 mt-2">
+            <h3 className="text-sm font-black text-slate-800 flex items-center gap-1.5">🎯 수업 학습 목표 목록</h3>
+            <div className="grid grid-cols-1 gap-2.5">
+              {currentRoom.learningGoals?.map((goal, idx) => {
+                const achieved = students.filter(s => (s.goalProgress?.[goal.id] ?? 0) >= 70).length;
+                const avg = students.length > 0
+                  ? Math.round(students.reduce((sum, s) => sum + (s.goalProgress?.[goal.id] ?? 0), 0) / students.length)
+                  : 0;
+                return (
+                  <div key={goal.id} className="border border-slate-100 bg-slate-50/40 rounded-2xl p-4 flex justify-between items-center">
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-bold text-indigo-600 border border-indigo-100">
+                        {idx + 1}
+                      </div>
+                      <div>
+                        <p className="text-sm font-semibold text-slate-800">{goal.text}</p>
+                        {goal.description && <p className="text-xs text-slate-400 mt-0.5">{goal.description}</p>}
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0 ml-4">
+                      <span className="text-xs font-bold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100">평균 달성도: {avg}%</span>
+                      <p className="text-[10px] text-slate-400 mt-1.5 font-medium">달성 인원: {achieved}/{students.length}명</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Student Achievement Matrix */}
+          <div className="space-y-3 mt-2">
+            <h3 className="text-sm font-black text-slate-800">📊 학생별 학습 목표 달성 현황 (Achievement Matrix)</h3>
+            <div className="border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
+                    <th className="p-3 font-bold">학생명</th>
+                    {currentRoom.learningGoals?.map((_, idx) => (
+                      <th key={idx} className="p-3 font-bold">목표 {idx + 1}</th>
+                    ))}
+                    <th className="p-3 text-right font-bold">평균 진행도</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {students.map((student) => {
+                    let total = 0;
+                    return (
+                      <tr key={student.id} className="border-b border-slate-100 hover:bg-slate-50/30">
+                        <td className="p-3 font-semibold text-slate-700">{student.nickname}</td>
+                        {currentRoom.learningGoals?.map((goal) => {
+                          const val = student.goalProgress?.[goal.id] ?? 0;
+                          total += val;
+                          return (
+                            <td 
+                              key={goal.id} 
+                              className={`p-3 font-bold ${
+                                val >= 70 ? "text-green-600" : val > 0 ? "text-amber-600" : "text-slate-400"
+                              }`}
+                            >
+                              {val}%
+                            </td>
+                          );
+                        })}
+                        <td className="p-3 text-right font-black text-indigo-600">
+                          {currentRoom.learningGoals?.length ? Math.round(total / currentRoom.learningGoals.length) : 0}%
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* AI Student Session Summaries */}
+          {sessionSummaries.length > 0 && (
+            <div className="space-y-4 mt-2">
+              <h3 className="text-sm font-black text-slate-800">🤖 AI 학생별 대화 진단 요약</h3>
+              <div className="grid grid-cols-1 gap-4">
+                {sessionSummaries.map((summary) => (
+                  <div key={summary.studentId} className="border border-slate-200 rounded-2xl p-4 bg-slate-50/20 space-y-3 shadow-sm">
+                    <div className="flex justify-between items-center border-b border-slate-100 pb-2">
+                      <h4 className="text-sm font-bold text-indigo-600 flex items-center gap-1.5">
+                        👤 {summary.nickname} 학생 요약
+                      </h4>
+                    </div>
+                    <div className="grid grid-cols-2 gap-3 text-xs">
+                      <div className="bg-blue-50/50 border border-blue-100 rounded-xl p-3">
+                        <p className="font-bold text-blue-600 mb-1">📌 주요 질문 내용</p>
+                        <p className="text-slate-600 leading-relaxed text-[11px]">{summary.mainQuestions}</p>
+                      </div>
+                      <div className="bg-amber-50/50 border border-amber-100 rounded-xl p-3">
+                        <p className="font-bold text-amber-600 mb-1">⚠️ 이해에 어려움을 겪은 취약점</p>
+                        <p className="text-slate-600 leading-relaxed text-[11px]">{summary.weakPoints}</p>
+                      </div>
+                      <div className="bg-green-50/50 border border-green-100 rounded-xl p-3 col-span-2">
+                        <p className="font-bold text-green-600 mb-1">📋 종합 평가 및 추천 지도 방안</p>
+                        <p className="text-slate-600 leading-relaxed text-[11px]">{summary.overallAssessment}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Top Key Topics */}
+          {topKeywords.length > 0 && (
+            <div className="space-y-2 border-t border-slate-100 pt-4 mt-2">
+              <h3 className="text-[10px] font-black text-slate-400 uppercase tracking-widest">주요 학습 키워드 빈도</h3>
+              <p className="text-xs text-slate-600 font-semibold leading-relaxed">
+                {topKeywords.map(([w, c]) => `${w} (${c}회)`).join("   |   ")}
+              </p>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

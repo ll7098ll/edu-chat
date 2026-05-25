@@ -27,6 +27,7 @@ export interface RoomDraftMemento {
   maxStudents: number;
   persona: PersonaType;
   customPrompt: string;
+  themeColor?: string;
   savedAt: number; // Unix timestamp — 너무 오래된 초안은 무시
 }
 

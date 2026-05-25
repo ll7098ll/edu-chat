@@ -23,6 +23,7 @@ export interface Room {
   persona: "socratic" | "friendly" | "strict" | "research" | "project" | "conceptExplorer" | "socraticFull";
   status: "active" | "paused" | "ended";
   isGlobalFrozen?: boolean;
+  themeColor?: "indigo" | "violet" | "emerald" | "rose";
   settings: {
     timerMinutes: number | null;
     allowHints: boolean;
@@ -40,6 +41,13 @@ export interface Room {
 // ─── Student ───
 export type SentimentLevel = "positive" | "neutral" | "confused" | "frustrated";
 
+export interface PraiseBadge {
+  badgeId: string;
+  label: string;
+  emoji: string;
+  sentAt: number;
+}
+
 export interface Student {
   id: string;
   nickname: string;
@@ -55,6 +63,10 @@ export interface Student {
     messageCount: number;
     hintCount: number;
   };
+  quizAnswer?: string;
+  quizAnsweredFor?: string;
+  quizSubmittedAt?: Timestamp;
+  praiseBadge?: PraiseBadge;
 }
 
 // ─── Message ───

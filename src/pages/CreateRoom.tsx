@@ -105,6 +105,9 @@ export function CreateRoom() {
   const [maxStudents, setMaxStudents] = useState(draft?.maxStudents ?? 40);
   const [persona, setPersona] = useState<PersonaType>(draft?.persona ?? "socratic");
   const [customPrompt, setCustomPrompt] = useState(draft?.customPrompt ?? "");
+  const [themeColor, setThemeColor] = useState<"indigo" | "violet" | "emerald" | "rose">(
+    (draft?.themeColor as "indigo" | "violet" | "emerald" | "rose") || "indigo"
+  );
   const [error, setError] = useState<string | null>(null);
 
   // 학교 급 변경 시 학년/과목 초기화
@@ -135,8 +138,9 @@ export function CreateRoom() {
       goalText: goals[0]?.text ?? "", lessonFlow,
       goals: goals.map(g => ({ id: g.id, text: g.text, description: g.description || "" })),
       bannedWordsInput, timerMinutes, allowHints, maxStudents, persona, customPrompt,
+      themeColor,
     });
-  }, [step, title, subject, gradeLevel, schoolLevel, goals, lessonFlow, bannedWordsInput, timerMinutes, allowHints, maxStudents, persona, customPrompt]);
+  }, [step, title, subject, gradeLevel, schoolLevel, goals, lessonFlow, bannedWordsInput, timerMinutes, allowHints, maxStudents, persona, customPrompt, themeColor]);
 
   const handleSubmit = async () => {
     if (!user) return;
@@ -168,6 +172,7 @@ export function CreateRoom() {
           maxStudents,
           persona,
           customPrompt,
+          themeColor,
         }
       );
 
@@ -500,6 +505,40 @@ export function CreateRoom() {
                 </p>
               </CardHeader>
               <CardContent className="space-y-5">
+                {/* 수업 테마 컬러 선택 */}
+                <div className="space-y-3 animate-fade-slide-up">
+                  <Label className="text-sm font-semibold">
+                    교실 테마 디자인 컬러 <OptionalBadge />
+                  </Label>
+                  <p className="text-xs text-muted-foreground">
+                    이 교실과 학생 대화방의 메인 포인트 테마 색상을 지정합니다
+                  </p>
+                  <div className="grid grid-cols-4 gap-3">
+                    {[
+                      { id: "indigo", label: "인디고 블루", colorClass: "bg-indigo-600" },
+                      { id: "violet", label: "바이올렛 퍼플", colorClass: "bg-violet-600" },
+                      { id: "emerald", label: "에메랄드 그린", colorClass: "bg-emerald-600" },
+                      { id: "rose", label: "로즈 핑크", colorClass: "bg-rose-600" }
+                    ].map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => setThemeColor(t.id as any)}
+                        className={`relative flex flex-col items-center justify-between p-3.5 rounded-2xl border transition-all duration-300 cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-95 ${
+                          themeColor === t.id
+                            ? "bg-card border-primary ring-2 ring-primary/20 shadow-sm"
+                            : "bg-card hover:bg-muted border-border/50"
+                        }`}
+                      >
+                        <div className={`h-8 w-8 rounded-full ${t.colorClass} shadow-inner flex items-center justify-center`}>
+                          {themeColor === t.id && <Check className="h-4.5 w-4.5 text-white stroke-[3px] animate-scale-in" />}
+                        </div>
+                        <span className="text-[11px] font-bold text-foreground mt-2">{t.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
                 {/* AI 페르소나 */}
                 <div className="space-y-2">
                   <Label className="text-sm font-semibold">

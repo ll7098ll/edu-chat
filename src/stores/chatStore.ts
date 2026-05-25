@@ -8,6 +8,9 @@ import { StudentRepository } from "@/repositories/roomRepository";
 import { evaluateGoalProgress } from "@/lib/goalEvaluator";
 import { analyzeMessageHistory } from "@/lib/sentimentAnalyzer";
 
+// Module-level map to track debounce timers for evaluation per student
+const _evaluationDebounceTimers: Record<string, NodeJS.Timeout> = {};
+
 interface ChatStore {
   messages: Message[];
   isStreaming: boolean;
@@ -115,21 +118,37 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       parts: newMessageParts.length > 0 ? newMessageParts : [{ text: "[Image attached without text]" }],
     });
 
-    // 5. Gemini API call (AI Engine Adapter Pattern)
+    // Module-level map to track debounce timers for evaluation per student
+    // 5. Gemini API call (AI Engine Adapter Pattern) with Exponential Backoff Retry
     set({ isStreaming: true, streamingContent: "", error: null });
 
     try {
       const aiAdapter = getAIAdapter();
       let accumulated = "";
 
-      const { fullText: fullResponse } = await aiAdapter.generateStream({
-        systemPrompt,
-        contents: conversationHistory,
-        onChunk: (chunkText) => {
-          accumulated += chunkText;
-          set({ streamingContent: accumulated });
-        },
-      });
+      const executeWithRetry = async (retries = 2, delay = 1000): Promise<{ fullText: string }> => {
+        try {
+          return await aiAdapter.generateStream({
+            systemPrompt,
+            contents: conversationHistory,
+            onChunk: (chunkText) => {
+              accumulated += chunkText;
+              set({ streamingContent: accumulated });
+            },
+          });
+        } catch (error: any) {
+          if (retries > 0 && (error.status === 429 || error.status >= 500)) {
+            console.warn(`[Gemini API] 일시적 오류 발생. ${delay}ms 후 재시도...`, error);
+            await new Promise((resolve) => setTimeout(resolve, delay));
+            accumulated = "";
+            set({ streamingContent: "" });
+            return executeWithRetry(retries - 1, delay * 2);
+          }
+          throw error;
+        }
+      };
+
+      const { fullText: fullResponse } = await executeWithRetry();
 
       // 6. NEEDS_HELP detection + save response (Repository)
       const needsHelp = fullResponse.includes("[NEEDS_HELP]");
@@ -163,16 +182,23 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
       const updatedMessages = [...messages, studentMessage, assistantMessage];
 
-      // 7. 학습 목표 달성도 평가 (로컬 최신 결합 데이터 즉시 사용)
+      // 7. 학습 목표 달성도 평가 (유휴 4초간 추가 질문이 없을 때만 수행하도록 디바운스 적용)
       if (learningGoals && learningGoals.length > 0) {
-        evaluateGoalProgress(updatedMessages, learningGoals)
-          .then((progress) => {
-            if (progress) {
-              StudentRepository.updateGoalProgress(roomId, studentId, progress)
-                .catch((err) => console.warn("[GoalProgress] Firestore 업데이트 실패:", err));
-            }
-          })
-          .catch((err) => console.warn("[GoalProgress] 평가 실패:", err));
+        const debounceKey = `${roomId}_${studentId}`;
+        if (_evaluationDebounceTimers[debounceKey]) {
+          clearTimeout(_evaluationDebounceTimers[debounceKey]);
+        }
+        _evaluationDebounceTimers[debounceKey] = setTimeout(() => {
+          evaluateGoalProgress(updatedMessages, learningGoals)
+            .then((progress) => {
+              if (progress) {
+                StudentRepository.updateGoalProgress(roomId, studentId, progress)
+                  .catch((err) => console.warn("[GoalProgress] Firestore 업데이트 실패:", err));
+              }
+            })
+            .catch((err) => console.warn("[GoalProgress] 평가 실패:", err));
+          delete _evaluationDebounceTimers[debounceKey];
+        }, 4000);
       }
 
       // 8. 감성 분석 (로컬 최신 결합 데이터 즉시 사용)
