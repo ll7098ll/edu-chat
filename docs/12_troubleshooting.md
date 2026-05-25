@@ -79,6 +79,43 @@
 
 ---
 
+---
+
+## 5. 📄 PDF 내보내기 시 한글 깨짐 및 빈 폰트 블록 (Korean Blank Blocks)
+
+### 문제 증상
+- 교사 대시보드(`MonitorRoom.tsx`)에서 PDF 내보내기 버튼을 누르고 보고서를 다운받았을 때, 한글로 작성된 학생의 닉네임, 학습 목표, 그리고 AI 진단 내용 전체가 보이지 않고 빈 공간(Blank Blocks)으로 깨져 나오거나 사각형 블록으로 출력되는 현상.
+
+### 원인
+- `jsPDF` 라이브러리의 기본 폰트(`Helvetica`, `Times` 등)는 Latin-1 문자 집합만 제공하므로 CJK(한국어, 중국어, 일본어) 및 유니코드 문자를 출력할 수 없습니다. 
+- jsPDF 내부에 수십 MB에 달하는 커스텀 한국어 폰트 바이너리(VFS)를 직접 임베딩하면 초기 JS 로드 파일 용량이 비정상적으로 커져 TTI(Time to Interactive)가 약 2초 이상 지연되는 추가적인 성능 저하가 동반됩니다.
+
+### 해결 및 구조 설계 가이드
+- **오프스크린 HTML 템플릿 + html2canvas 다단 렌더링 도입**:
+  - 한국어와 CSS 스타일을 브라우저의 기본 폰트 렌더링 엔진으로 완벽하게 처리하기 위해, 화면에 직접 보이지 않고 백그라운드에만 임시 배치되는 오프스크린 HTML 리포트 템플릿(`<div id="pdf-report-template">`)을 장착했습니다.
+  - PDF 내보내기 동작 시점에만 이를 렌더링한 후 `html2canvas`로 2배 고해상도(Retina Quality) 래스터라이징하여 Canvas 이미지(`imgData`)를 생성하고, `jsPDF`가 이를 mm 단위 A4 규격에 맞춰 각 페이지 높이마다 가로/세로 비율을 유지하며 멀티 페이지로 자동 조각내어 삽입하게 구현했습니다. 이로써 단 1KB의 추가 폰트 용량 추가 없이 완벽하고 아름다운 한글 출력을 사수했습니다.
+
+---
+
+## 6. 📄 PDF 내보내기 클릭 시 무반응 또는 html2canvas OKLCH/OKLAB 분석 크래시
+
+### 문제 증상
+- 교사 대시보드에서 PDF 내보내기 버튼을 클릭했을 때 로딩 알림 토스트("리포트를 고해상도 PDF로 준비하고 있습니다...")만 뜬 후 파일이 저장되지 않고 무반응 상태에 빠지거나, 브라우저 개발자 도구 콘솔에 다음과 같은 크래시 에러가 기록되는 경우:
+  - `PDF export failed: Error: Attempting to parse an unsupported color function "oklch"`
+  - `PDF export failed: Error: Attempting to parse an unsupported color function "oklab"`
+
+### 원인
+- **Tailwind CSS v4**가 테마 및 변수의 기본 색상을 현대식 `oklch()` 및 `oklab()` 기반 함수 컬러로 컴파일하고, 모던 브라우저가 computed style 요청 시 해당 값을 가공 없이 그대로 반환하기 때문입니다.
+- `html2canvas` 캡처 엔진의 CSS 분석 모듈은 오직 표준 `rgb()`, `rgba()`, `hsl()`, `hex` 규격만 해석할 수 있어, `oklch` 또는 `oklab`을 만나는 즉시 스타일 파싱 도중 예외를 던지며 자바스크립트 스레드를 정지시켰던 것입니다.
+
+### 해결 및 구조 설계 가이드
+- **1x1 오프스크린 캔버스 변환기 & ES6 Proxy computedStyle 가로채기 도입**:
+  - `html2canvas`가 엘리먼트 스타일을 조회할 때 브라우저 native 그래픽 엔진을 사용해 표준 색상 값으로 런타임 번역해 주도록 인터셉트 모듈을 구축했습니다.
+  - PDF 렌더링 기간 동안에만 `window.getComputedStyle` 함수를 가로채는 **ES6 Proxy**를 동적으로 마킹하여, `html2canvas`가 특정 스타일 및 `getPropertyValue`를 읽을 때 `oklch`, `oklab`, `color-mix` 등 현대적 색상 공간을 native 캔버스 2D 컨텍스트에 덧칠하여 변환된 표준 `rgb()`/`rgba()` 문자열로 변환해 반환합니다.
+  - 캡처가 끝나는 `finally` 구문에 `window.getComputedStyle = originalGetComputedStyle`로 완벽 원복하여 앱 전체의 안전성을 철저히 사수했습니다.
+
+---
+
 ### 🧭 문서 네비게이터
 
 | 이전 단계 | 홈 | 다음 단계 |

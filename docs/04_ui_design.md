@@ -29,26 +29,38 @@
 
 ## 🎨 디자인 시스템
 
-### 컬러 팔레트
+### 컬러 팔레트 및 다이내믹 런타임 테마 엔진 (OKLCH Dynamic Theme Shift)
+
+EduChat은 기본적으로 HSL 및 모던 **OKLCH 색상 공간**을 활용하여 dynamic하고 아름다운 시각 만족도를 제공합니다. 특히 **Phase 19**에서 새롭게 도입된 런타임 테마 엔진은 교실 방 생성 단계에서 교사가 4가지 테마 중 하나를 선택하면, 전체 UI 포인트 컬러를 dynamic하게 실시간 전환합니다.
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│  🟣 Primary Gradient                                       │
-│  ██████████████████████████████████████████                 │
-│  #6366F1 (Indigo) → #8B5CF6 (Violet) → #06B6D4 (Cyan)    │
+│  🎨 런타임 다이내믹 테마 변수 (Dynamic Brand Themes)          │
+│                                                             │
+│  교실의 설정에 따라 document.documentElement의 --theme-hue,  │
+│  --theme-chroma가 실시간 변경되며 메인 포인트 컬러가 이동합니다. │
+│                                                             │
+│  1. 인디고 블루 (Indigo)   — HUE: 260 | CHROMA: 0.22 (기본) │
+│  2. 바이올렛 퍼플 (Violet)  — HUE: 295 | CHROMA: 0.20        │
+│  3. 에메랄드 그린 (Emerald) — HUE: 150 | CHROMA: 0.18        │
+│  4. 로즈 핑크 (Rose)       — HUE: 25  | CHROMA: 0.22        │
 │                                                             │
 │  🌙 다크 모드 배경 (기본)                                    │
-│  ████ Background   HSL(224, 71%, 4%)   #090E1A             │
-│  ████ Card         HSL(224, 71%, 8%)   #121B2E             │
-│  ████ Card Hover   HSL(224, 71%, 12%)  #1B2842             │
+│  ████ Background   oklch(0.12 0.015 250) Deep Blue-Black    │
+│  ████ Card         oklch(0.14 0.02 270)  Elevated Surface   │
+│  ████ Card Hover   oklch(0.18 0.03 270)  Interactive Hover  │
 │                                                             │
-│  📊 상태 색상                                                │
-│  ████ Success   HSL(142, 76%, 45%)  — 온라인, 달성          │
-│  ████ Warning   HSL(38, 92%, 50%)   — 도움 필요             │
-│  ████ Error     HSL(0, 84%, 60%)    — 금칙어, 에러          │
-│  ████ Info      HSL(199, 89%, 48%)  — 정보                  │
+│  📊 상태 및 칭찬 피드백 색상                                 │
+│  ████ Success   oklch(0.65 0.20 155)  — 온라인, 달성        │
+│  ████ Warning   oklch(0.78 0.15 85)   — 도움 필요 (SOS)     │
+│  ████ Error     oklch(0.58 0.24 27)   — 금칙어, 에러 감지   │
+│  ████ Info      oklch(0.60 0.18 240)  — 가이드, 힌트 요청   │
 └─────────────────────────────────────────────────────────────┘
 ```
+
+#### 테마 런타임 적용 기술 원리
+1. **CSS OKLCH 토큰화**: `index.css` 내에서 `--theme-hue` 및 `--theme-chroma` 변수를 최상단에 선언하여, Tailwind v4가 런타임 변경에 맞춰 `--primary`와 `--ring` (예: `oklch(0.58 var(--theme-chroma-light) var(--theme-hue))`) 값을 dynamic하게 자동 조율하도록 설계했습니다.
+2. **테마 수명 주기 관리**: [theme.ts](file:///c:/Users/user/Desktop/antigravity/edu-chat/src/lib/theme.ts) 유틸리티에서 테마 코드를 읽어 document style에 CSS 커스텀 속성을 주입 및 해제하도록 작성하여 컴포넌트 마운트/언마운트 시점에 사이드이펙트 없이 완벽하게 복원 및 원복됩니다.
 
 ### 타이포그래피
 

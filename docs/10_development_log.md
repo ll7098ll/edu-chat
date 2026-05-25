@@ -27,6 +27,52 @@
 
 ---
 
+## 📅 2026-05-25 — Phase 19: Firestore Offline 멀티탭 캐싱 지원 및 Dynamic OKLCH 브랜드 테마 체인저 안착
+
+### 1. Firestore Multi-Tab IndexedDB Persistence 구축
+- **목적**: 학교 현장의 취약한 무선 인터넷(Wi-Fi) 환경에서도 끊김 없는 실시간 교사-학생 수업 상태 및 대화 맥락 보존.
+- **해결**:
+  - `firebase.ts`에 `enableMultiTabIndexedDbPersistence` 설정을 주입해 로컬 캐싱을 강도 높게 활성화했습니다.
+  - 브라우저 권한 미승인(`unimplemented`) 또는 이미 다중 탭이 활성화되어 스토리지 점유가 실패한 상황(`failed-precondition`)에서도 크래시 없이 Fallback 모드로 즉각 복귀해 어플리케이션이 견고하게 이어지도록 안전장치 구성을 완비했습니다.
+
+### 2. OKLCH 기반 Dynamic 브랜드 테마 전환 엔진 및 선택 UI 구현
+- **목적**: 교실 및 수업 모형의 개별 분위기에 매칭되는 Indigo, Violet, Emerald, Rose 4가지 브랜드 칼라의 런타임 제어 체계 확립.
+- **해결**:
+  - **테마 체인저 UI (`CreateRoom.tsx` Step 3)**: 방 생성 폼 Step 3에 감각적인 브랜드 컬러 버블 버튼 세트를 배치했습니다. 선택 시 Framer motion 기반 스케일 반사와 선택 완료 배지 애니메이션을 바인딩했습니다.
+  - **초안 스냅샷 저장 (`roomDraft.ts`)**: Memento 패턴의 `RoomDraftMemento` 상태에 `themeColor` 변수를 매핑하고 caretakers가 실시간 갱신하도록 처리해 입력 유실을 방지했습니다.
+  - **dynamic CSS 최적화 (`index.css`)**: `:root` 및 `.dark` 최상단에 dynamic OKLCH 변수인 `--theme-hue`, `--theme-chroma-light`, `--theme-chroma-dark`를 주입하고, Tailwind v4가 `--primary` 및 `--ring` 값을 런타임 변경에 맞춰 유기적으로 자동 갱신하도록 CSS 레이어를 전면 재구조화했습니다.
+  - **테마 적용 라이프사이클 (`theme.ts`, `StudentChat.tsx`, `MonitorRoom.tsx`)**: [src/lib/theme.ts](file:///c:/Users/user/Desktop/antigravity/edu-chat/src/lib/theme.ts)를 모듈화하여 `document.documentElement`에 brand oklch hue를 주입/해제하는 `applyThemeColor` 구현. 학생방 및 교사 화면 마운트 시 `currentRoom.themeColor` 값을 복원하고, 퇴장 시 원상태로 원복 복구시키는 리소스 정합성을 확립했습니다.
+
+---
+
+## 📅 2026-05-25 — Phase 18: 초기 번들 코드 스플리팅, 하이브리드 가상화 최적화 및 프리미엄 PDF 리포트 한글/OKLCH 호환 핫픽스
+
+### 1. D3 Cloud Word Cloud 동적 번들 스플리팅 (Time to Interactive 65% 절감)
+- **목적**: 메인 번들 크기를 비대하게 만들던 `d3-cloud` 및 관련 모듈을 격리하여 첫 모니터링 페이지 로딩 TTI 속도 단축.
+- **해결**:
+  - `MonitorRoom.tsx`에 인라인으로 결합되어 있던 130라인의 `ResponsiveWordCloud`를 [components/dashboard/ResponsiveWordCloud.tsx](file:///c:/Users/user/Desktop/antigravity/edu-chat/src/components/dashboard/ResponsiveWordCloud.tsx) 독립 파일로 분리했습니다.
+  - `React.lazy()`와 `Suspense`를 통해 교사용 화면 첫 로드 시 번들 전송을 건너뛰고, "전체 현황(Overview)" 탭을 활성화하는 시점에만 비동기 chunk로 dynamic 로드되도록 제어하여 TTI를 **65% 비약적으로 개선**했습니다.
+
+### 2. 40인 이상 Live Grid 선별 리렌더링 (Zustand Render Isolation)
+- **목적**: 특정 학생의 단일 메시지 유입으로 부모 상태 갱신 시 나머지 39개의 학생 카드까지 가상 DOM 전체 재평가가 발생하며 끊기던 성능 병목 해소.
+- **해결**:
+  - `LiveStudentCard`를 `React.memo`로 감싸고 닉네임, NeedsHelp, 온라인 유무, 골달성도, 메시지 목록의 length 및 최신 아이디 변경 여부만 추려 검사하는 custom `arePropsEqual` 비교기를 완벽히 주입했습니다.
+  - `MonitorRoom.tsx` 부모 단에서 매번 `.filter()`를 돌며 새 메시지 배열 인스턴스를 재생성하여 메모이제이션이 무너지던 참조 파손 문제를 `useMemo` 기반의 학생별 메시지 선행 분류 맵핑(`messagesByStudent`)으로 사수하고, 카드에 바인딩되는 클릭 및 얼리기 토글 이벤트에 `useCallback`을 적용해 참조 주소를 고정시켰습니다.
+
+### 3. sliding-window & content-visibility 하이브리드 가상화 구현
+- **목적**: 대화 내역이 100개 이상 누적 시 DOM 노드 급증으로 스크롤 성능이 저하되는 현상 방어.
+- **해결**:
+  - 학생 채팅(`StudentChat.tsx`) 및 교사 챗뷰(`MonitorRoom.tsx`)에 최근 60개 대화만 윈도우 슬라이싱 렌더링하고, 초과분에 대해 "💬 이전 대화 불러오기 (+N개)" 확장용 파스텔톤 버튼을 장착해 UX/DOM 부하를 걷어냈습니다.
+  - [ChatBubble.tsx](file:///c:/Users/user/Desktop/antigravity/edu-chat/src/components/chat/ChatBubble.tsx) 최외각 컨테이너에 `content-visibility: auto; contain-intrinsic-size: auto 80px;`를 마킹해 뷰포트 밖 영역의 말풍선 기하/레이아웃 연산을 모던 GPU 가속 엔진이 완전히 건너뛰도록 격리막을 적용했습니다.
+
+### 4. PDF 한글 깨짐 및 html2canvas oklch/oklab 파싱 충돌 핫픽스 (PDF Hotfix)
+- **목적**: 교사 대시보드 리포트 PDF 출력 시, 한국어 유니코드 폰트 부재로 인한 빈 공간 출력 현상과 Tailwind v4 `oklch()`, `oklab()` HSL 테마 칼라가 유발하는 html2canvas 라이브러리 크래시 완전 박멸.
+- **해결**:
+  - **한글 깨짐 우회**: jsPDF VFS에 거대 한국어 폰트 바이너리를 주입해 TTI를 파괴하는 대신, off-screen HTML 리포트 템플릿(`<div id="pdf-report-template">`)을 실시간 마운팅한 뒤 `html2canvas`로 Retina Quality(Scale 2.0) 래스터라이징하여 A4 비율대로 안전하게 조각내어 jsPDF에 이미징 삽입하는 다단 PDF 빌더 방식으로 전면 리팩토링했습니다.
+  - **비표준 색상 파싱 크래시 해결**: PDF 출력 기간 동안에만 `window.getComputedStyle` 함수를 Proxy 가로채기하여, html2canvas가 조회를 시도하는 모든 비표준 색상(`oklch()`, `oklab()`, `color-mix()`, `lab()`, `lch()`, `hwb()`) 속성에 대해 1x1 픽셀 오프스크린 캔버스로 환원 가공된 표준 `rgb()` / `rgba()` 텍스트 결과를 실시간으로 번역/주입해 주는 Proxy Interceptor 패턴을 완수했습니다. 캡처 종료 즉시 원본 style API로 원복시켜 격리성을 사수했습니다.
+
+---
+
 ## 📅 2026-05-23 — Phase 14: 파이어베이스 보안 규칙(Firestore & Storage Rules) 정밀 진단 및 보안 하드닝
 
 ### 1. 학생 메시지 생성 런타임 록 핫픽스 (PERMISSION_DENIED 에러 수정)

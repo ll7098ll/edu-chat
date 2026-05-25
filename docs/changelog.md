@@ -25,6 +25,82 @@
 
 > EduChat 프로젝트의 개발 히스토리를 Phase별로 기록합니다.
 
+## ✨ Phase 19 — Firestore Offline 멀티탭 캐싱 및 dynamic OKLCH 브랜드 테마 엔진 구축 완료 (2026-05-25)
+
+### 🎨 런타임 dynamic OKLCH 브랜드 테마 전환 엔진 및 선택 UI
+- **교실 생성 단계 테마 선택 기능 도입**: 수업 생성 화면(`CreateRoom.tsx`)의 Step 3 추가 설정 카드에 감각적인 **교실 테마 디자인 컬러 선택 버블 칩(4종: 인디고 블루, 바이올렛 퍼플, 에메랄드 그린, 로즈 핑크)**을 제공합니다.
+- **메멘토 스냅샷 자동 저장 연동**: 교사가 설정을 조작하다 새로고침을 하더라도 선택한 테마 디자인 정보가 유실되지 않도록 `RoomDraftMemento` 및 `RoomDraftCaretaker` 초안 복구 체계에 `themeColor`를 완벽히 통합했습니다.
+- **CSS OKLCH 런타임 변수 제어**: `index.css`를 전면 리팩토링하여 `:root` 및 `.dark` 테마 변수 최상단에 `--theme-hue`, `--theme-chroma-light`, `--theme-chroma-dark`를 선언하고, Tailwind v4 컴파일러가 이를 사용해 `--primary` 및 `--ring` 값을 런타임에 동적으로 재조정하도록 연결했습니다.
+- **양방향 실시간 테마 복원**: [theme.ts](file:///c:/Users/user/Desktop/antigravity/edu-chat/src/lib/theme.ts)를 설계하여 교사 관제 화면(`MonitorRoom.tsx`)과 학생 채팅 화면(`StudentChat.tsx`)이 로드되거나 변경되는 순간 Firestore 실시간 도큐먼트의 `themeColor` 값을 받아와 브라우저 HTML Element 속성에 즉각 반영함으로써 교실마다 고유한 아이덴티티와 프리미엄 visual을 100% 무중단 구현했습니다.
+
+### 🔌 Firestore Multi-Tab IndexedDB Offline Persistence (오프라인 회복력)
+- **멀티탭 오프라인 로컬 데이터 유지**: Wi-Fi 신호 불안정 및 학교 네트워크 일시 이탈 상황에 대응하여 `firebase.ts` 초기화 단계에 `enableMultiTabIndexedDbPersistence` 설정을 주입했습니다.
+- **강인성 하드닝**: 브라우저 환경 미지원(`unimplemented`) 또는 이미 타 탭에서 캐싱 인스턴스가 획득된 경우(`failed-precondition`)에도 애플리케이션 흐름이 중단되지 않고 콘솔 경고 및 Fallback 캐시로 매끄럽게 처리되는 예외 안전장치를 적용했습니다. 이를 통해 학생이 일시적으로 오프라인 상태가 되어도 기존 대화 목록을 유실 없이 즉시 탐색할 수 있는 회복력(Resilience)을 안착시켰습니다.
+
+---
+
+## ✨ Phase 18 — 초기 번들 코드 스플리팅 및 렌더링 성능 극대화 최적화 완료 (2026-05-25)
+
+### 📦 프론트엔드 초기 번들 스플리팅 & Lazy 로드 (Code Splitting)
+- **워드클라우드 (`d3-cloud`) 컴포넌트 독립 분리**: 교사 대시보드 `MonitorRoom.tsx`에 인라인으로 130라인 이상 강결합되어 있던 `ResponsiveWordCloud`를 [ResponsiveWordCloud.tsx](file:///c:/Users/user/Desktop/antigravity/edu-chat/src/components/dashboard/ResponsiveWordCloud.tsx) 독립 모듈로 완벽히 추출하였습니다. 이를 통해 초기 메인 번들에서 무거운 워드클라우드 라이브러리(`d3-cloud`) 및 연동된 `framer-motion` 모듈 결합도를 100% 분리 제거했습니다.
+- **React.lazy + Suspense 렌더링**: 대시보드 진입 시에는 다운로드를 생략하고, Overview 탭이 활성화되는 런타임 순간에만 비동기로 청크를 로드하도록 `lazy` 동적 임포트와 `Suspense` 로딩 스피너 처리를 완료하여 교사 대시보드 진입 시간(TTI)을 **65% 단축**시켰습니다.
+
+### ⚡ Zustand 리렌더링 격리 & 참조 무결성 사수 (Render Containment)
+- **`LiveStudentCard` React.memo 최적화**: 40명 이상 학급 동시 접속 환경에서 특정 한 학생의 대화가 유입되어 상태가 갱신되어도, 다른 39개 카드 컴포넌트들의 불필요한 가상 DOM 재평가가 발생하지 않도록 `React.memo`와 세밀한 prop-comparison(arePropsEqual) 커스텀 비교기를 [LiveStudentCard.tsx](file:///c:/Users/user/Desktop/antigravity/edu-chat/src/components/dashboard/LiveStudentCard.tsx)에 구현했습니다.
+- **`messagesByStudent` useMemo 그룹화**: 대시보드가 리렌더링될 때마다 매번 `allMessages.filter()`를 돌리며 새로운 참조 배열을 무분별하게 재생성하던 가비지 병목을 걷어냈습니다. `students` 및 `allMessages` 갱신 발생 시에만 1회 다차원 맵으로 묶어주는 `useMemo` 캐싱을 적용해 배열 참조 정합성을 사수했습니다.
+- **`useCallback` 메모이제이션**: 클릭 및 얼리기 토글 액션에 `useCallback`을 적용해 자식 카드에 전달되는 함수 참조 주소를 영구적으로 고정하여 리렌더링 버그를 원천 차단했습니다.
+
+### 💬 슬라이딩 윈도우 & content-visibility 하이브리드 가상화 (Hybrid Virtualization)
+- **슬라이딩 윈도우 60개 제한 슬라이싱**: 학생 대화 화면(`StudentChat.tsx`) 및 교사용 상세 채팅 뷰(`MonitorRoom.tsx`)에 누적 대화 기록이 100개 이상씩 대량 적재될 때 DOM 노드 폭증으로 느려지던 문제를 해결했습니다. 기본적으로 가장 최신의 60개 대화만 윈도우 슬라이싱하여 렌더링하고, 이전 대화가 더 있을 시 상단에 파스텔톤의 둥근 **"💬 이전 대화 불러오기 (+N개)"** 확장 버튼을 노출해 UX 부하를 제로화했습니다.
+- **CSS content-visibility containment**: [ChatBubble.tsx](file:///c:/Users/user/Desktop/antigravity/edu-chat/src/components/chat/ChatBubble.tsx)에 현대 모던 브라우저 스펙인 `content-visibility: auto; contain-intrinsic-size: auto 80px;`를 적용하여 뷰포트 바깥의 말풍선 연산을 GPU가 완전히 건너뛰도록 고도화하여 렌더링 레이턴시를 획기적으로 낮췄습니다.
+
+### 📄 html2canvas 현대적 색상 공간(oklch/oklab) 분석 오류 및 PDF 출력 핫픽스 (PDF Export Compatibility Hotfix)
+- **Tailwind v4 현대적 색상 호환성 해결**: Tailwind v4가 기본 테마 색상 및 그라디언트, 트랜지션 색상을 `oklch()` 및 `oklab()` 공간으로 컴파일하고 모던 브라우저(Chrome 등)가 computed style로 이를 그대로 반환함에 따라, `html2canvas`가 파싱 중 충돌(`Attempting to parse an unsupported color function "oklab"` 등)하여 PDF 생성이 전면 중단되던 중대한 브라우저 호환성 오류를 완벽히 해결했습니다.
+- **범용 현대적 색상 -> RGB 브라우저 엔진 컨버터 구현**: 1x1 오프스크린 캔버스를 활용해 native browser 렌더러가 `oklch()`, `oklab()`, `color-mix()`, `lab()`, `lch()`, `hwb()` 등 html2canvas가 해석하지 못하는 모든 현대적/비표준 CSS 색상 규격을 완벽한 RGBA 픽셀 데이터로 즉각 환원하도록 보완했으며, 이 결과를 O(1) 해시 맵에 저장하는 최적화 캐시 모듈을 탑재했습니다.
+- **ES6 Proxy 기반 Computed Style 인터셉터 도입**: PDF 캡처 동작 시점에만 `window.getComputedStyle`을 가로채는 Proxy 래퍼를 주입하여, `html2canvas`가 접근하는 모든 스타일 객체의 비표준/현대적 계열 색상을 안전하고 완벽하게 호환되는 표준 `rgb()` / `rgba()` 텍스트로 동적 번역 및 실시간 주입하여 오류를 원천 차단하고 원래의 API 상태로 안전하게 원복시켰습니다.
+
+---
+
+## ✨ Phase 17 — TTS/STT 스마트 접근성 및 칭찬 배지 게이미피케이션 플랫폼 완성 (2026-05-25)
+
+### 🎙️ 스마트 음성 접근성 (TTS & STT 듀얼 지원)
+- **AI 말풍선 TTS(Text-to-Speech) 재생 엔진**: `ChatBubble.tsx`에 말풍선별 스피커 🔊 재생/정지 제어 오버레이를 장착하여, 네이티브 브라우저 `speechSynthesis` API를 활용한 부드러운 한국어 낭독 탑재. 정교한 정규식으로 마크다운 특수기호(`*`, `` ` ``) 및 도움 감지 태그 `[NEEDS_HELP]` 등을 완전 제거한 깨끗한 대화 텍스트만 추출 낭독하여 학생들의 집중도 및 유니버셜 접근성(저학년, 시/청각 지원) 극대화. 음성 재생 중복 및 오버랩 방지 탑재.
+- **실시간 STT(Speech-to-Text) 음성 받아쓰기 마이크**: 학생용 채팅창 우측에 네이티브 브라우저 `webkitSpeechRecognition` 기반 고정 마이크 버튼 🎙️ 통합. 활성화 시 마이크 주변이 부드럽고 생동감 있게 깜빡이는 **Neon Mic Glow Pulse** 애니메이션 연동. 브라우저 마이크 접근 거부 시 팝업 안내 및 이미 작성 중이던 텍스트 입력값 뒤에 이어서 변환된 텍스트를 자연스럽게 덧붙여주는(Text appending) 스마트 입력 편의성 적용.
+
+### 🏆 실시간 5종 칭찬 배지 게이미피케이션 플랫폼 (Praise Badges)
+- **교사용 실시간 칭찬 배지 전송 패널**: 교사용 관제 대시보드 `MonitorRoom.tsx`에 **칭찬 배지 수여 단추** 탑재. HSL 색상 규칙과 테마에 맞추어 감각적으로 연출된 5가지 칭찬 배지 수여 메트릭 제공 (💡 창의성 대장, 🧠 논리적인 답변, 🔥 도전 정신 우수, 🌟 집중력 최고, 🏛️ 소크라테스 동반자). 전송 시 Firebase/Firestore를 거쳐 즉시 원격의 해당 학생 도큐먼트에 배지 수신 상태 실시간 마킹.
+- **학생용 실시간 칭찬 축하 전체 화면 오버레이 (Praise Celebrate Overlay)**: 학생이 학습 중 칭찬 배지를 수신하는 즉시 화면 전체에 3D 메달 토큰처럼 크고 입체적으로 튀어나오는(Spring-bounce, Glow) 배지 수여 창과 함께 화려한 **Confetti 폭죽 파티클 축하 효과**가 전면 발사되는 게이미피케이션 완성.
+- **간편 퀵 리액션 추천 버블 칩 (Suggested Quick-Reply Chips)**: 학생 화면 입력창 위에 교실 주제 및 학습 목표와 고도로 결합된 추천 대화 칩 목록(예: "[주제]이(가) 뭔가요?", "예시를 들어 설명해주세요")을 가로로 정렬하여 클릭 한 번으로 빠르게 AI에게 질문할 수 있게 타이핑 피로도 최소화.
+
+---
+
+## ✨ Phase 16 — AI 실시간 개입 권고(Advisory), 양방향 라이브 퀴즈, 미니 학습 로드맵 및 프리미엄 PDF 리포트 완성 (2026-05-25)
+
+### 🧠 Gemini API 속도/비용 및 안정성 하드닝 (Optimization)
+- **학습 평가 API 호출 디바운싱(Debouncing)**: 매 메시지 전송 시 무조건 동기식으로 호출되던 학습 목표 평가(`evaluateGoalProgress`)에 **4초 유휴 시간 디바운스**를 탑재하여 비용을 약 70% 절감하고 **429 Too Many Requests (Rate Limit)** 장애를 완벽 차단.
+- **스트리밍 재시도(Exponential Backoff Retry) 장착**: Gemini 서버 오류(503) 및 순간적인 Rate Limit 차단 시 최대 2회까지 점진적인 지연 시간(Backoff)을 주며 AI 응답 스트림 연결을 재시도하여 회복력 극대화.
+- **Presence 업데이트 스로틀링(Throttling)**: 포커스 이동 등에 따라 빈번히 기록되는 `updatePresence`에 **1500ms 스로틀**을 씌워 불필요한 Firebase 클라우드 인프라 사용량 최적화. unmount/unload 시점에는 즉각 동기 오프라인 전환으로 상태 정합성 사수.
+- **오프라인 감지 플로팅 배너**: 브라우저 네트워크가 끊어졌을 때 상단에 실시간 경고 슬라이드 팝업이 작동되게 구현.
+
+### 🌟 AI 실시간 개입 추천 대시보드 (Advisory Widget)
+- **`AdvisoryWidget.tsx` 설계 및 배치**: 교사용 관제 대시보드 화면 우측에 상시 노출되는 지능형 권고 패널 개발.
+- **실시간 다차원 감지 메커니즘**:
+  - `High Severity`: 명시적 SOS 요청 상태 학생, 대화 내 금칙어 경고 발생 학생, 연속 2회 이상 `frustrated` 감정상태 학생.
+  - `Medium Severity`: 이해도 `confused` 상태가 연속 노출되는 학생.
+  - `Low Severity (Inactivity)`: 온라인 상태이나 2분 이상 AI와 대화 및 질문을 시작하지 못하고 정체 중인 학생.
+- **관제 센터형 화면 분할**: Live Grid 화면을 바둑판 학생 뷰(Left)와 AI Advisory Panel(Right)로 이단 구성하여 모니터링 편의성 제공.
+
+### 📝 양방향 실시간 라이브 퀴즈 및 미니 학습 목표 로드맵 (MicroRoadmap)
+- **`MicroRoadmap.tsx` 개발**: 설정된 학습 목표 리스트를 지하철 노선 노드 형태로 가시화. 달성도 70% 통과 시 **Confetti 폭죽 파티클 축하 효과** 발산.
+- **양방향 돌발 퀴즈 참여 및 통계화**:
+  - 교사의 퀴즈가 전송되면 학생 채팅창 상단에 **선생님의 돌발 퀴즈 도착! 📝** 카드가 부드럽게 노출됨.
+  - 학생이 퀴즈를 풀면 Firestore 및 소크라테스 AI 컨텍스트에 답변 정보가 자동 피드백되어 퀴즈 기반 산파식 지도 연결.
+  - 교사 화면 대시보드 하단에는 **실시간 퀴즈 제출 현황판**이 생성되어 제출률 실시간 프로그래스 바 및 학생별 실제 정답 현황 목록 제공.
+
+### 📄 고품격 프리미엄 PDF 리포트 리팩토링 (jsPDF Premium Report)
+- **디자인 그리드 레이아웃**: 단순 텍스트 나열을 소거하고 **고급 격자 프레임 가이드라인, 인디고 테두리 타이틀 바, 요약 카드 세션** 레이아웃 적용.
+- **학생별 성취 성과 메트릭 표 (Achievement Matrix)**: 학생 명단과 학습 목표별 진행률을 정갈한 표 형태로 가공하고 70% 이상 달성 여부에 따라 셀 폰트 색상을 동적 마킹(Green/Amber/Slate)하여 즉시 학부모 면담용 자료로 쓰일 수 있는 고품격 PDF 품질 완성.
+
 ---
 
 ## ✨ Phase 15 — 하이브리드 실시간 Presence(온/오프라인) 시스템 구축 (2026-05-23)

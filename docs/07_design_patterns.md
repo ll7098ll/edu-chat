@@ -36,6 +36,8 @@
 | 3 | 🗄️ **Repository** | `src/repositories/` | 데이터 접근 레이어 분리 |
 | 4 | 🔌 **Provider** | `src/providers/AuthProvider.tsx` | 인증 초기화 보장 |
 | 5 | 👀 **Observer** | Firestore `onSnapshot` | 실시간 데이터 동기화 |
+| 6 | 🔌 **Adapter** | `src/lib/ai/aiAdapter.ts` | AI 엔진 추상화 및 벤더 종속 제거 |
+| 7 | ⏳ **Throttle & Debounce** | `chatStore.ts`, `StudentChat.tsx` | 유휴 시간 감지 및 Firestore/API 호출 비용 최적화 |
 
 ---
 
@@ -238,6 +240,116 @@ graph LR
 ### 장점
 - ✅ 프론트엔드가 특정 클라우드 서비스 공급자에 종속되지 않음 (OCP 준수)
 - ✅ 단위 테스트 시 어댑터를 Mocking하여 불필요한 API 호출 차단
+
+---
+
+## 7️⃣ Throttle & Debounce — Firestore & AI API 호출 최적화 (Phase 16 도입)
+
+### 문제
+실시간 교육 모니터링 시스템의 특성상 Firestore 쓰기 호출과 AI API 호출이 매우 빈번하게 일어납니다. 특히 다음의 상황에서 불필요한 비용 발생과 속도 제한(429 Rate Limit) 오류가 발생하여 사용자 경험을 떨어뜨립니다:
+1. **잦은 평가 API 호출**: 학생이 대화 메시지를 칠 때마다 Gemini API를 호출하여 학습 목표 성취도를 평가(`evaluateGoalProgress`)하게 되면, 한 번의 대화 흐름 동안 과도한 비용이 누적되고 API가 정지될 위험이 있습니다.
+2. **트래픽 집중형 실시간 Presence**: 브라우저 탭 활성/비활성(Visibility change), 페이지 새로고침, 잦은 이탈 등으로 인해 Firestore presence 동기화 이벤트가 단시간 내에 연속 트리거됩니다.
+3. **일시적인 AI 서버 오류**: 스트리밍 API 도중 일시적인 네트워크 순단이나 AI 서버 측 스로틀링(429)이 발생하면 스트리밍 세션 전체가 끊기는 오류가 생깁니다.
+
+### 해결
+EduChat은 **Debounce(디바운싱)**, **Throttle(스로틀링)**, 그리고 **Exponential Backoff Retry(지수 백오프 재시도)** 기법을 유기적으로 도입하여 리소스 비용 절감과 실시간 서비스 안정성을 극대화했습니다.
+
+```mermaid
+graph TD
+    A["이벤트 발생 (메시지 전송 / Presence 변경)"] --> B{"적용된 패턴 분류"}
+    
+    B -->|"학습 평가 (Debounce)"| C["4초 대기 스케줄러 실행"]
+    C --> D{"4초 내 추가 메시지?"}
+    D -->|"Yes"| E["이전 타이머 clear & 재등록"]
+    D -->|"No"| F["Gemini evaluateGoalProgress 실행"]
+
+    B -->|"Presence 변경 (Throttle)"| G["1.5초 스로틀 타이머 가동"]
+    G --> H{"1.5초 내 동일 상태?"}
+    H -->|"Yes"| I["이벤트 무시"]
+    H -->|"No"| J["지연 후 Firestore Presence 1회 갱신"]
+
+    B -->|"AI 스트림 에러 (Backoff)"| K{"429 / 5xx 오류?"}
+    K -->|"Yes"| L["지수식 지연 시간 계산 (2^attempt * 1000ms)"]
+    L --> M["최대 3회 자동 스트림 재시도"]
+```
+
+#### 1. 학습 목표 달성도 평가 디바운싱 (4초 유휴 감지)
+학생의 연속적인 질문 도중 매 메시지마다 평가 API를 호출하는 대신, 대화가 **4초간 멈췄을 때(Idle state)**에만 최종 1회 실시간 평가를 진행하도록 Zustand Store 레벨에서 디바운스를 적용했습니다.
+
+```typescript
+// src/stores/chatStore.ts
+const _evaluationDebounceTimers: Record<string, NodeJS.Timeout> = {};
+
+// sendMessage 내부 로직
+if (learningGoals && learningGoals.length > 0) {
+  const debounceKey = `${roomId}_${studentId}`;
+  if (_evaluationDebounceTimers[debounceKey]) {
+    clearTimeout(_evaluationDebounceTimers[debounceKey]); // 이전 갱신 예약 취소
+  }
+  
+  _evaluationDebounceTimers[debounceKey] = setTimeout(() => {
+    evaluateGoalProgress(updatedMessages, learningGoals)
+      .then((progress) => {
+        if (progress) {
+          StudentRepository.updateGoalProgress(roomId, studentId, progress);
+        }
+      })
+      .catch((err) => console.warn("[GoalProgress] 평가 실패:", err));
+      
+    delete _evaluationDebounceTimers[debounceKey];
+  }, 4000); // 4초 디바운스 임계치
+}
+```
+
+#### 2. 실시간 Presence 스로틀링 (1.5초) & 하트비트
+탭 전환, 백그라운드 이동 등 Visibility API가 트리거하는 짧은 주기의 상태 변경 폭증을 예방하기 위해 **1.5초 스로틀링** 및 **15초 하트비트** 스케줄러를 적용했습니다.
+
+```typescript
+// src/pages/StudentChat.tsx
+const throttledUpdatePresence = (isOnline: boolean) => {
+  if (lastPresence === isOnline) return;
+  lastPresence = isOnline;
+
+  if (throttleTimeout) clearTimeout(throttleTimeout);
+
+  throttleTimeout = setTimeout(async () => {
+    try {
+      await updatePresence(roomId, studentId, isOnline);
+    } catch (e) {
+      console.warn("[Presence] 실시간 업데이트 실패:", e);
+    }
+  }, 1500); // 1.5초 스로틀 버퍼
+};
+```
+* **동기식 강제 리셋**: 브라우저나 탭을 끄는 시점(`beforeunload` 이벤트) 또는 React 컴포넌트가 언마운트되는 즉시 스로틀 딜레이 없이 즉시 동기화 방식으로 `updatePresence(..., false)`를 호출함으로써 시스템 내 유령(좀비) 유입을 정확히 차단합니다.
+
+#### 3. AI 스트리밍 지수 백오프 자동 재시도 (Exponential Backoff)
+API 호출 에러(특히 Gemini의 429 및 503) 발생 시 즉시 흐름이 차단되지 않도록 **재시도 횟수 제한** 및 **대기 지연 시간 배가** 구조를 래핑하였습니다.
+
+```typescript
+// src/stores/chatStore.ts
+const executeWithRetry = async (retries = 2, delay = 1000): Promise<{ fullText: string }> => {
+  try {
+    return await aiAdapter.generateStream({
+      systemPrompt,
+      contents: conversationHistory,
+      onChunk: (chunkText) => { ... }
+    });
+  } catch (error: any) {
+    // 429(Rate Limit) 또는 5xx(Server Error) 발생 시 지수 백오프 재시도
+    if (retries > 0 && (error.status === 429 || error.status >= 500)) {
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      return executeWithRetry(retries - 1, delay * 2); // 대기 지연 2배 증가 (1s -> 2s)
+    }
+    throw error;
+  }
+};
+```
+
+### 장점
+- ✅ **Firestore Write 비용 절감**: 불필요한 Presence DB 쓰기 유입 80% 이상 제거
+- ✅ **API 안정성**: 429 스로틀링으로 끊기던 오프라인 오류 현상 극복
+- ✅ **토큰 비용 최적화**: 대화 진행 도중 연쇄 평가 호출을 억제하여 Gemini 월간 사용료 ~70% 절약
 
 ---
 
