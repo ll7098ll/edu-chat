@@ -18,7 +18,7 @@
     "canvas-confetti": "^1.9.4",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "d3-cloud": "^1.2.9",
+    "d3-cloud": "^2.0.0",
     "date-fns": "^4.1.0",
     "firebase": "^12.12.1",
     "framer-motion": "^12.38.0",
