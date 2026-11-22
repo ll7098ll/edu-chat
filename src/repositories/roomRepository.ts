@@ -13,7 +13,8 @@ import {
   increment,
   type Unsubscribe,
 } from "firebase/firestore";
-import { db } from "@/lib/firebase";
+import { auth, db } from "@/lib/firebase";
+import { signInAnonymously } from "firebase/auth";
 import type { Room, Student } from "@/types";
 
 /**
@@ -77,6 +78,9 @@ export const RoomRepository = {
 
   /** 룸코드로 방 조회 */
   async findByCode(code: string): Promise<Room | null> {
+    if (!auth.currentUser) {
+      await signInAnonymously(auth);
+    }
     const q = query(collection(db, "rooms"), where("roomCode", "==", code.toUpperCase()));
     const snapshot = await getDocs(q);
     if (snapshot.empty) return null;
