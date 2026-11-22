@@ -21,7 +21,7 @@
     "d3-cloud": "^1.2.9",
     "date-fns": "^4.1.0",
     "firebase": "^12.12.1",
-    "framer-motion": "^12.38.0",
+    "framer-motion": "^14.14.0",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.14.0",
     "qr.js": "^0.0.0",
