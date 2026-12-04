@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" fill="none" role="img" aria-label="Edu-Chat Banner">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1200" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F1117"/>
+      <stop offset="55%" stop-color="#151822"/>
+      <stop offset="100%" stop-color="#1B1F2E"/>
+    </linearGradient>
+    <radialGradient id="glow1" cx="84%" cy="28%" r="48%">
+      <stop offset="0%" stop-color="#0EA5E9" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#0EA5E9" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glow2" cx="14%" cy="85%" r="42%">
+      <stop offset="0%" stop-color="#6366F1" stop-opacity="0.14"/>
+      <stop offset="100%" stop-color="#6366F1" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="dotgrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#FFFFFF" fill-opacity="0.065"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="320" rx="20" fill="url(#bg)"/>
+  <rect width="1200" height="320" rx="20" fill="url(#dotgrid)"/>
+  <rect width="1200" height="320" rx="20" fill="url(#glow1)"/>
+  <rect width="1200" height="320" rx="20" fill="url(#glow2)"/>
+  <rect x="0.75" y="0.75" width="1198.5" height="318.5" rx="19.25" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="1.5"/>
+
+  <!-- Left Brand Logo Mark -->
+  <g transform="translate(56, 68)">
+    <rect width="72" height="72" rx="18" fill="#151822"/>
+    <rect x="1" y="1" width="70" height="70" rx="17" stroke="#0EA5E9" stroke-opacity="0.38" stroke-width="1.8"/>
+    
+    <path d="M36 14L40.5 31.5L58 36L40.5 40.5L36 58L31.5 40.5L14 36L31.5 31.5L36 14Z" fill="#0EA5E9" fill-opacity="0.26" stroke="#0EA5E9" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="36" cy="36" r="5" fill="#6366F1"/>
+  </g>
+
+  <!-- Title & Tagline -->
+  <g transform="translate(148, 74)">
+    <text x="0" y="34" fill="#F8FAFC" font-family="Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="36" font-weight="800" letter-spacing="-0.02em">Edu-Chat</text>
+    <rect x="202" y="9" width="96" height="24" rx="12" fill="#0EA5E9" fill-opacity="0.18" stroke="#0EA5E9" stroke-opacity="0.5"/>
+    <text x="250" y="25" fill="#6366F1" font-family="'JetBrains Mono', monospace" font-size="11.5" font-weight="700" text-anchor="middle">AIED Chat</text>
+    <text x="0" y="66" fill="#A1A1AA" font-family="Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system, sans-serif" font-size="16.5" font-weight="500">학생 맞춤형 AI 튜터링, 수식 렌더링, Firebase Functions 프록시 및 교사 모니터링을 결합한 에듀테크 채팅 앱</text>
+  </g>
+
+  <!-- Feature Pills -->
+  <g transform="translate(56, 188)" font-family="Pretendard, 'Apple SD Gothic Neo', 'Malgun Gothic', -apple-system, sans-serif" font-size="12.5" font-weight="600">
+    <rect x="0" y="0" width="156" height="36" rx="10" fill="#212430" stroke="#FFFFFF" stroke-opacity="0.11"/>
+    <circle cx="17" cy="18" r="4" fill="#0EA5E9"/>
+    <text x="29" y="22.5" fill="#E4E4E7">교실 안전 AI 튜터</text>
+    <rect x="166" y="0" width="151" height="36" rx="10" fill="#212430" stroke="#FFFFFF" stroke-opacity="0.11"/>
+    <circle cx="183" cy="18" r="4" fill="#6366F1"/>
+    <text x="195" y="22.5" fill="#E4E4E7">KaTeX 수식·차트</text>
+    <rect x="327" y="0" width="182" height="36" rx="10" fill="#212430" stroke="#FFFFFF" stroke-opacity="0.11"/>
+    <circle cx="344" cy="18" r="4" fill="#10B981"/>
+    <text x="356" y="22.5" fill="#E4E4E7">Firebase Functions</text>
+    <rect x="519" y="0" width="157" height="36" rx="10" fill="#212430" stroke="#FFFFFF" stroke-opacity="0.11"/>
+    <circle cx="536" cy="18" r="4" fill="#F59E0B"/>
+    <text x="548" y="22.5" fill="#E4E4E7">교사 관제 대시보드</text>
+  </g>
+
+  <!-- Footer Tech Meta -->
+  <text x="56" y="268" fill="#71717A" font-family="'JetBrains Mono', monospace" font-size="11.5">React 19 · TypeScript · Tailwind CSS v4 · Zustand · Firebase Functions · Gemini</text>
+
+  <!-- Right Stylized Preview Card -->
+  <g transform="translate(812, 46)">
+    
+    <rect width="332" height="228" rx="14" fill="#1C1E26" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1.2"/>
+    <rect width="332" height="28" rx="14" fill="#252834"/>
+    <rect y="14" width="332" height="14" fill="#252834"/>
+    <circle cx="16" cy="14" r="3.5" fill="#FF5F56"/>
+    <circle cx="28" cy="14" r="3.5" fill="#FFBD2E"/>
+    <circle cx="40" cy="14" r="3.5" fill="#27C93F"/>
+    <rect x="104" y="8" width="124" height="12" rx="6" fill="#14161D"/>
+    <text x="166" y="17" fill="#A1A1AA" font-family="'JetBrains Mono', monospace" font-size="8" text-anchor="middle">/edu-chat/classroom</text>
+    <rect x="12" y="38" width="52" height="178" rx="8" fill="#141620" stroke="#FFFFFF" stroke-opacity="0.08"/>
+    <rect x="20" y="48" width="36" height="16" rx="4" fill="#0EA5E9" fill-opacity="0.3" stroke="#0EA5E9"/>
+    <rect x="20" y="72" width="36" height="14" rx="4" fill="#252836"/>
+    <rect x="20" y="94" width="36" height="14" rx="4" fill="#252836"/>
+    <rect x="20" y="116" width="36" height="14" rx="4" fill="#252836"/>
+    <rect x="72" y="38" width="248" height="178" rx="8" fill="#11131B" stroke="#FFFFFF" stroke-opacity="0.08"/>
+    <rect x="84" y="48" width="224" height="24" rx="5" fill="#1F2230" stroke="#6366F1" stroke-opacity="0.5"/>
+    <rect x="94" y="57" width="84" height="6" rx="3" fill="#F8FAFC" fill-opacity="0.8"/>
+    <rect x="258" y="54" width="40" height="12" rx="4" fill="#0EA5E9"/>
+    <rect x="84" y="82" width="106" height="54" rx="6" fill="#1F2230" stroke="#0EA5E9" stroke-opacity="0.45"/>
+    <rect x="94" y="94" width="46" height="6" rx="3" fill="#94A3B8"/>
+    <rect x="94" y="108" width="68" height="14" rx="4" fill="#0EA5E9"/>
+    <rect x="202" y="82" width="106" height="54" rx="6" fill="#1F2230" stroke="#10B981" stroke-opacity="0.45"/>
+    <path d="M214 124 L232 110 L250 116 L272 96 L294 102" stroke="#10B981" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="84" y="146" width="224" height="60" rx="6" fill="#1F2230" stroke="#FFFFFF" stroke-opacity="0.1"/>
+    <rect x="94" y="158" width="204" height="8" rx="2.5" fill="#2D3142"/>
+    <rect x="94" y="172" width="176" height="8" rx="2.5" fill="#262938"/>
+    <rect x="94" y="186" width="142" height="8" rx="2.5" fill="#262938"/>
+  </g>
+</svg>

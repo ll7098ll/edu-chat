@@ -1,29 +1,62 @@
-<p align="center">
-  <img src="https://img.shields.io/badge/React-19.2-61DAFB?style=for-the-badge&logo=react&logoColor=white" alt="React 19" />
-  <img src="https://img.shields.io/badge/TypeScript-6.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/Vite-8.0-646CFF?style=for-the-badge&logo=vite&logoColor=white" alt="Vite" />
-  <img src="https://img.shields.io/badge/Firebase-12.12-FFCA28?style=for-the-badge&logo=firebase&logoColor=black" alt="Firebase" />
-  <img src="https://img.shields.io/badge/Gemini_3.1_Flash_Lite-4285F4?style=for-the-badge&logo=google&logoColor=white" alt="Gemini" />
-  <img src="https://img.shields.io/badge/Tailwind_CSS-4.2-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white" alt="Tailwind" />
-</p>
+<div align="center">
 
-<h1 align="center">🎓 EduChat — AI 소크라테스식 교육 챗봇</h1>
+![Edu-Chat Banner](./docs/assets/banner.svg)
 
-<p align="center">
-  <strong>교사가 수업을 설계하고, 학생이 AI 튜터와 대화하며 스스로 답을 발견하는<br/>실시간 교육 플랫폼</strong>
-</p>
+# Edu-Chat
 
-<p align="center">
-  <a href="#-핵심-가치">핵심 가치</a> •
-  <a href="#-주요-기능">주요 기능</a> •
-  <a href="#-시스템-아키텍처">아키텍처</a> •
-  <a href="#-빠른-시작">빠른 시작</a> •
-  <a href="#-기술-스택">기술 스택</a> •
-  <a href="#-프로젝트-구조">프로젝트 구조</a> •
-  <a href="#-문서">문서</a>
-</p>
+**초·중등 교실 안전 가드레일과 수식(KaTeX)·시각화·교사 관제를 통합한 AI 학습 대화 플랫폼**  
+*Classroom-Safe AI Learning Chat Platform with KaTeX, Guardrails & Teacher Controls*
+
+![React](https://img.shields.io/badge/React-19_TypeScript-3178C6?style=flat-square&logo=react&logoColor=61DAFB) ![Functions](https://img.shields.io/badge/Functions-Firebase_v7_Proxy-DD2C00?style=flat-square&logo=firebase&logoColor=white) ![AI_Tutor](https://img.shields.io/badge/AI_Tutor-Gemini_&_KaTeX-0284C7?style=flat-square)
+
+[✨ 핵심 기능](#-핵심-기능) · [🏗️ 아키텍처 & 흐름](#️-아키텍처-및-워크플로) · [📖 상세 문서](#-상세-안내-및-가이드)
+
+</div>
 
 ---
+
+## ✨ 핵심 기능
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./docs/assets/icons/f1.svg" width="32" align="left" hspace="10" alt="교실 안전 가드레일 & 소크라테스식 AI 튜터" />
+      <strong>교실 안전 가드레일 & 소크라테스식 AI 튜터</strong><br/><br/>
+      정답을 바로 알려주기보다 단계적 발문으로 사고를 이끄는 교육용 프롬프트와 안전 필터링을 적용했습니다.
+    </td>
+    <td width="50%" valign="top">
+      <img src="./docs/assets/icons/f2.svg" width="32" align="left" hspace="10" alt="KaTeX 수식 · 마크다운 · Recharts 학습 시각화" />
+      <strong>KaTeX 수식 · 마크다운 · Recharts 학습 시각화</strong><br/><br/>
+      수학·과학 개념 설명에 필수적인 LaTeX 수식(`katex`)과 데이터 차트를 대화창 안에서 선명하게 렌더링합니다.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="./docs/assets/icons/f3.svg" width="32" align="left" hspace="10" alt="Firebase Cloud Functions 보안 API 프록시" />
+      <strong>Firebase Cloud Functions 보안 API 프록시</strong><br/><br/>
+      API 키를 클라이언트에 노출하지 않고 `functions/` 서버리스 계층에서 안전하게 Gemini 추론과 사용량을 제어합니다.
+    </td>
+    <td width="50%" valign="top">
+      <img src="./docs/assets/icons/f4.svg" width="32" align="left" hspace="10" alt="Zustand 상태 관리 & 풍부한 운영 문서" />
+      <strong>Zustand 상태 관리 & 풍부한 운영 문서</strong><br/><br/>
+      실시간 대화 세션 관리, 교사 학급 모니터링 뷰, 12종 이상의 아키텍처·보안 문서를 체계적으로 갖추고 있습니다.
+    </td>
+  </tr>
+</table>
+
+---
+
+## 🏗️ 아키텍처 및 워크플로
+
+<div align="center">
+
+![Edu-Chat Architecture & Workflow](./docs/assets/architecture.svg)
+
+</div>
+
+---
+
+## 📖 상세 안내 및 가이드
 
 ## 🎯 핵심 가치
 
