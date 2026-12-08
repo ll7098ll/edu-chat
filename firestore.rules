@@ -63,7 +63,7 @@ service cloud.firestore {
     //   - role: string (required, enum: student | assistant | system | teacher, immutable; students cannot create 'teacher')
     //   - type: string (optional, enum: chat | notice | quiz | system; students cannot create 'quiz')
     //   - content: string (required, <= 10000 chars; non-empty unless imageUrl is provided)
-    //   - imageUrl: string (optional, valid http/https URL, <= 2000 chars)
+    //   - imageUrl: string (optional, valid http/https URL <= 2000 chars, or raster base64 data URL image/{jpeg,jpg,png,webp,gif} <= 450000 chars)
     //   - timestamp: timestamp (required, == request.time on create, immutable)
     //   - flaggedWord: string (optional, <= 100 chars)
     //   - isHint: bool (optional)
@@ -117,6 +117,14 @@ service cloud.firestore {
       return url is string &&
              url.size() <= 2000 &&
              (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    // 메시지 첨부 이미지 URL 검증 (http/https URL 또는 안전한 래스터 이미지 base64 Data URL; SVG/HTML 등 차단)
+    function isValidImageUrl(url) {
+      return isValidUrl(url) ||
+             (url is string &&
+              url.size() <= 450000 &&
+              url.matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$'));
     }
 
     // 방 존재 여부 및 조회
@@ -327,8 +335,8 @@ service cloud.firestore {
              data.role in ['student', 'assistant', 'system', 'teacher'] &&
              (!('type' in data) || data.type in ['chat', 'notice', 'quiz', 'system']) &&
              data.content is string && data.content.size() <= 10000 &&
-             (data.content.size() > 0 || ('imageUrl' in data && isValidUrl(data.imageUrl))) &&
-             (!('imageUrl' in data) || isValidUrl(data.imageUrl)) &&
+             (data.content.size() > 0 || ('imageUrl' in data && isValidImageUrl(data.imageUrl))) &&
+             (!('imageUrl' in data) || isValidImageUrl(data.imageUrl)) &&
              data.timestamp is timestamp &&
              (!('flaggedWord' in data) || (data.flaggedWord is string && data.flaggedWord.size() <= 100)) &&
              (!('isHint' in data) || data.isHint is bool) &&

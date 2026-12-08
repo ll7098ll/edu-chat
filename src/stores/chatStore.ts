@@ -69,34 +69,26 @@ export const useChatStore = create<ChatStore>((set, get) => ({
       return;
     }
 
-    // 2. Image upload
+    // 2. Image compression for Firestore (Spark 플랜 호환 — Firebase Storage 미사용)
     let imageUrl: string | undefined;
     let base64Data: string | undefined;
     let mimeType: string | undefined;
 
     if (imageFile) {
       try {
-        const { compressImage } = await import("@/lib/imageCompressor");
-        const compressed = await compressImage(imageFile);
-
-        const { ref, uploadBytes, getDownloadURL } = await import("firebase/storage");
-        const { storage } = await import("@/lib/firebase");
-        const storageRef = ref(storage, `chat_images/${roomId}/${studentId}/${Date.now()}_${compressed.name}`);
-        await uploadBytes(storageRef, compressed);
-        imageUrl = await getDownloadURL(storageRef);
-
-        const fileToBase64 = (file: File): Promise<string> =>
-          new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.readAsDataURL(file);
-            reader.onload = () => resolve((reader.result as string).split(",")[1]);
-            reader.onerror = (error) => reject(error);
-          });
-        base64Data = await fileToBase64(compressed);
-        mimeType = compressed.type;
+        const { compressImageForFirestore } = await import("@/lib/imageCompressor");
+        const compressed = await compressImageForFirestore(imageFile);
+        imageUrl = compressed.dataUrl;
+        base64Data = compressed.base64;
+        mimeType = compressed.mimeType;
       } catch (err) {
-        console.error("Image upload failed:", err);
-        set({ error: "이미지 업로드에 실패했습니다." });
+        console.error("Image compression failed:", err);
+        set({
+          error:
+            err instanceof Error
+              ? err.message
+              : "이미지 처리에 실패했습니다.",
+        });
         return;
       }
     }

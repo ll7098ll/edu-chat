@@ -1,3 +1,80 @@
+export interface FirestoreImagePayload {
+  dataUrl: string;
+  base64: string;
+  mimeType: "image/jpeg";
+}
+
+/**
+ * Firestore 문서(1MB 제한)에 안전하게 저장할 수 있도록 이미지를 JPEG Data URL로 압축합니다.
+ * Canvas 재인코딩으로 SVG 등 위험한 포맷을 제거하고, 최대 길이(기본 400,000자) 이하로 자동 조절합니다.
+ */
+export function compressImageForFirestore(
+  file: File,
+  maxDataUrlChars = 400_000
+): Promise<FirestoreImagePayload> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith("image/")) {
+      reject(new Error("이미지 파일만 첨부할 수 있습니다."));
+      return;
+    }
+
+    const reader = new FileReader();
+    reader.readAsDataURL(file);
+    reader.onload = (event) => {
+      const img = new Image();
+      img.src = event.target?.result as string;
+      img.onload = () => {
+        const attempts: Array<{ maxWidth: number; quality: number }> = [
+          { maxWidth: 960, quality: 0.75 },
+          { maxWidth: 800, quality: 0.65 },
+          { maxWidth: 640, quality: 0.55 },
+          { maxWidth: 480, quality: 0.45 },
+        ];
+
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("이미지 처리 컨텍스트를 생성할 수 없습니다."));
+          return;
+        }
+
+        let lastDataUrl = "";
+        for (const { maxWidth, quality } of attempts) {
+          let width = img.width;
+          let height = img.height;
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          ctx.clearRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+
+          const dataUrl = canvas.toDataURL("image/jpeg", quality);
+          lastDataUrl = dataUrl;
+          if (dataUrl.length <= maxDataUrlChars) {
+            const base64 = dataUrl.split(",")[1] ?? "";
+            resolve({ dataUrl, base64, mimeType: "image/jpeg" });
+            return;
+          }
+        }
+
+        if (lastDataUrl && lastDataUrl.length <= 440_000) {
+          const base64 = lastDataUrl.split(",")[1] ?? "";
+          resolve({ dataUrl: lastDataUrl, base64, mimeType: "image/jpeg" });
+          return;
+        }
+
+        reject(new Error("이미지 용량이 너무 큽니다. 더 작은 이미지를 선택해 주세요."));
+      };
+      img.onerror = () => reject(new Error("이미지를 불러올 수 없습니다."));
+    };
+    reader.onerror = () => reject(new Error("이미지 파일을 읽을 수 없습니다."));
+  });
+}
+
 /**
  * 클라이언트 측 이미지 압축 유틸리티
  * 
