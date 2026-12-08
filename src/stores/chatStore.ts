@@ -10,7 +10,7 @@ import { evaluateGoalProgress } from "@/lib/goalEvaluator";
 import { analyzeMessageHistory } from "@/lib/sentimentAnalyzer";
 
 // Module-level map to track debounce timers for evaluation per student
-const _evaluationDebounceTimers: Record<string, NodeJS.Timeout> = {};
+const _evaluationDebounceTimers: Record<string, ReturnType<typeof setTimeout>> = {};
 
 function getErrorStatus(error: unknown): number | undefined {
   if (typeof error === "object" && error !== null && "status" in error) {

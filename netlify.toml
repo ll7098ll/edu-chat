@@ -3,8 +3,7 @@
   publish = "dist"
 
 [build.environment]
-  NODE_VERSION = "20"
-  SECRETS_SCAN_ENABLED = "false"
+  NODE_VERSION = "22"
 
 # SPA 리다이렉트 (React Router 지원)
 [[redirects]]
@@ -16,10 +15,11 @@
 [[headers]]
   for = "/*"
   [headers.values]
+    Strict-Transport-Security = "max-age=31536000; includeSubDomains"
     X-Frame-Options = "DENY"
-    X-XSS-Protection = "1; mode=block"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+    Permissions-Policy = "camera=(), microphone=(self), geolocation=()"
 
 # 정적 자산 캐싱
 [[headers]]

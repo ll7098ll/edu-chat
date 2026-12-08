@@ -2,12 +2,20 @@ rules_version = '2';
 service firebase.storage {
   match /b/{bucket}/o {
     match /chat_images/{roomId}/{studentId}/{imageId} {
-      // 인증된 사용자(교사 및 수업 참여 학생)만 읽기 가능, 본인의 studentId 경로로만 5MB 이하 이미지 업로드 허용
-      allow read: if request.auth != null;
-      allow write: if request.auth != null
-                   && request.auth.uid == studentId
-                   && request.resource.size < 5 * 1024 * 1024
-                   && request.resource.contentType.matches('image/.*');
+      // 본인(해당 학생) 또는 해당 방을 생성한 교사만 읽기/삭제 가능
+      allow read: if request.auth != null && (
+                    request.auth.uid == studentId ||
+                    firestore.get(/databases/(default)/documents/rooms/$(roomId)).data.teacherId == request.auth.uid
+                  );
+      // 본인의 studentId 경로로만 5MB 이하 이미지 신규 업로드 허용 (기존 이미지 덮어쓰기 차단)
+      allow create: if request.auth != null
+                    && request.auth.uid == studentId
+                    && request.resource.size < 5 * 1024 * 1024
+                    && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null && (
+                      request.auth.uid == studentId ||
+                      firestore.get(/databases/(default)/documents/rooms/$(roomId)).data.teacherId == request.auth.uid
+                    );
     }
   }
 }

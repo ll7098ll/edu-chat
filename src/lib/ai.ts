@@ -1,25 +1,19 @@
-import { GoogleGenAI } from "@google/genai";
+import { getAI as getFirebaseAI, GoogleAIBackend, type AI } from "firebase/ai";
+import { app } from "./firebase";
 import { GeminiAdapter } from "./ai/geminiAdapter";
 import type { AIEngineAdapter } from "./ai/aiAdapter";
 
 /**
- * Singleton Factory — GoogleGenAI 인스턴스
+ * Singleton Factory — Firebase AI Logic 인스턴스
  *
- * sendMessage()가 호출될 때마다 새 인스턴스를 생성하는 문제를 방지합니다.
- * 앱 전체에서 단 하나의 GoogleGenAI 인스턴스를 공유합니다.
+ * 클라이언트 번들에 Gemini API 키를 노출하지 않고 Firebase AI Logic 백엔드를 통해 호출합니다.
  */
-let _aiInstance: GoogleGenAI | null = null;
+let _aiInstance: AI | null = null;
 let _adapterInstance: AIEngineAdapter | null = null;
 
-export function getAI(): GoogleGenAI {
+export function getAI(): AI {
   if (!_aiInstance) {
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-    if (!apiKey) {
-      throw new Error(
-        "[EduChat] Gemini API 키가 설정되지 않았습니다. .env 파일에 VITE_GEMINI_API_KEY를 확인하세요."
-      );
-    }
-    _aiInstance = new GoogleGenAI({ apiKey });
+    _aiInstance = getFirebaseAI(app, { backend: new GoogleAIBackend() });
   }
   return _aiInstance;
 }
@@ -37,15 +31,12 @@ export function resetAI(): void {
   _adapterInstance = null;
 }
 
-/** 현재 Gemini 모델 이름 상수 (한 곳에서 관리) */
-export const GEMINI_MODEL = "gemini-3.1-flash-lite" as const;
+/** 현재 Gemini 모델 이름 상수 (환경 변수로 오버라이드 가능) */
+export const GEMINI_MODEL = import.meta.env.VITE_GEMINI_MODEL || "gemini-2.5-flash-lite";
 
 /** 기본 생성 설정 */
 export const DEFAULT_GENERATE_CONFIG = {
   temperature: 0.7,
   maxOutputTokens: 300,
-  thinkingConfig: {
-    thinkingBudget: 0,
-  },
 } as const;
 

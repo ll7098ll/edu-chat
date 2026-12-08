@@ -1,68 +1,490 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    
-    // 기본적으로 모든 접근 차단
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: teachers
+    // Document ID: {teacherId} (matches Google-authenticated teacher UID)
+    // Fields:
+    //   - displayName: string | null (optional, <= 100 chars)
+    //   - email: string | null (optional, <= 254 chars) - PII, owner-only read
+    //   - photoURL: string | null (optional, <= 1000 chars)
+    //   - createdAt: timestamp (required on create; refreshed by setDoc merge on re-login)
+    //   - settings: map (optional) { defaultBannedWords: list (<= 100), notificationSound: bool }
+    //
+    // Collection: rooms
+    // Document ID: {roomId} (auto-generated)
+    // Fields:
+    //   - roomCode: string (required, 4..12 chars, immutable)
+    //   - title: string (required, 1..200 chars)
+    //   - subject: string (required, 1..100 chars)
+    //   - gradeLevel: string (required, 1..50 chars)
+    //   - teacherId: string (required, == creator UID, immutable)
+    //   - teacherName: string (required, 1..100 chars)
+    //   - learningGoals: list (required, <= 20 items)
+    //   - bannedWords: list (required, <= 200 items)
+    //   - systemPrompt: string (required, 1..20000 chars)
+    //   - customPrompt: string (optional, <= 5000 chars)
+    //   - persona: string (optional, enum: socratic | friendly | strict | research | project | conceptExplorer | socraticFull)
+    //   - status: string (required, enum: active | paused | ended)
+    //   - isGlobalFrozen: bool (optional)
+    //   - themeColor: string (optional, enum: indigo | violet | emerald | rose)
+    //   - settings: map (required) { timerMinutes: number | null, allowHints: bool, maxStudents: number (1..500) }
+    //   - stats: map (required on create; optional on legacy docs) { totalStudents: int >= 0, totalMessages: int >= 0, activeStudents: int }
+    //   - createdAt: timestamp (required, == request.time on create, immutable)
+    //   - endedAt: timestamp | null (optional)
+    //
+    // Subcollection: rooms/{roomId}/students
+    // Document ID: {studentId} (matches anonymous student UID)
+    // Fields:
+    //   - nickname: string (required, 1..30 chars)
+    //   - joinedAt: timestamp (required)
+    //   - lastActiveAt: timestamp (required)
+    //   - isOnline: bool (required)
+    //   - needsHelp: bool (required)
+    //   - isFrozen: bool (optional; false on create; teacher-only modifiable)
+    //   - flagged: bool (required; false on create; student cannot clear true -> false)
+    //   - sentiment: string (optional, enum: positive | neutral | confused | frustrated)
+    //   - goalProgress: map (required, <= 20 entries)
+    //   - stats: map (required) { messageCount: int >= 0, hintCount: int >= 0 }
+    //   - quizAnswer: string (optional, <= 2000 chars)
+    //   - quizAnsweredFor: string (optional, <= 128 chars)
+    //   - quizSubmittedAt: timestamp (optional)
+    //   - praiseBadge: map (optional; teacher-only modifiable) { badgeId, label, emoji, color?, sentAt }
+    //   - lastFlagReason: string (optional, <= 1000 chars; server Cloud Function only)
+    //
+    // Subcollection: rooms/{roomId}/messages
+    // Document ID: {messageId} (auto-generated)
+    // Fields:
+    //   - studentId: string (required, 1..128 chars, immutable; 'all' for teacher broadcasts)
+    //   - role: string (required, enum: student | assistant | system | teacher, immutable; students cannot create 'teacher')
+    //   - type: string (optional, enum: chat | notice | quiz | system; students cannot create 'quiz')
+    //   - content: string (required, <= 10000 chars; non-empty unless imageUrl is provided)
+    //   - imageUrl: string (optional, valid http/https URL, <= 2000 chars)
+    //   - timestamp: timestamp (required, == request.time on create, immutable)
+    //   - flaggedWord: string (optional, <= 100 chars)
+    //   - isHint: bool (optional)
+    //   - metadata: map (optional) { tokensUsed?: int >= 0, goalRelevance?: list <= 20, needsHelpDetected?: bool }
+    //   - reaction: string (optional, enum: understood | confused)
+    //
+    // Subcollection: rooms/{roomId}/reports
+    // Document ID: {reportId} (e.g., 'final' written by Cloud Functions Admin SDK)
+    // Access: Read-only for the room's teacher; all client writes denied.
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // 인증된 사용자 여부 (교사 또는 익명 인증 학생)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // 비익명 교사 인증 여부 (Google OAuth 등 익명이 아닌 로그인)
+    function isTeacherAuth() {
+      return isAuthenticated() &&
+             'firebase' in request.auth.token &&
+             request.auth.token.firebase.get('sign_in_provider', 'anonymous') != 'anonymous';
+    }
+
+    // 문서 ID 기반 소유자 확인
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // 필수 필드 존재 여부 확인
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // 허용 필드 외 추가 필드 차단
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // 불변 필드 변경 차단
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // URL 형식 검증 (http:// 또는 https://)
+    function isValidUrl(url) {
+      return url is string &&
+             url.size() <= 2000 &&
+             (url.matches('^https://.*') || url.matches('^http://.*'));
+    }
+
+    // 방 존재 여부 및 조회
+    function roomExists(roomId) {
+      return exists(/databases/$(database)/documents/rooms/$(roomId));
+    }
+
+    function getRoom(roomId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId)).data;
+    }
+
+    // 해당 방을 생성한 교사 본인 여부
+    function isRoomTeacher(roomId) {
+      return isTeacherAuth() &&
+             roomExists(roomId) &&
+             getRoom(roomId).teacherId == request.auth.uid;
+    }
+
+    // 해당 방에 입장한 학생 여부 (현재 시점)
+    function isRoomStudent(roomId) {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/rooms/$(roomId)/students/$(request.auth.uid));
+    }
+
+    // 해당 방에 입장한 학생 여부 (배치 트랜잭션 완료 시점 포함)
+    function isRoomStudentAfter(roomId) {
+      return isAuthenticated() &&
+             existsAfter(/databases/$(database)/documents/rooms/$(roomId)/students/$(request.auth.uid));
+    }
+
+    // 현재 학생 문서 조회
+    function getStudent(roomId, studentId) {
+      return get(/databases/$(database)/documents/rooms/$(roomId)/students/$(studentId)).data;
+    }
+
+    // ===============================================================
+    // Domain Validators (Create & Update 양쪽에서 모두 호출)
+    // ===============================================================
+
+    // 1. 교사 문서 검증
+    function isValidTeacherSettings(settings) {
+      return settings is map &&
+             hasOnlyAllowedFields(settings, ['defaultBannedWords', 'notificationSound']) &&
+             (!('defaultBannedWords' in settings) ||
+              (settings.defaultBannedWords is list && settings.defaultBannedWords.size() <= 100)) &&
+             (!('notificationSound' in settings) || settings.notificationSound is bool);
+    }
+
+    function isValidTeacher(data) {
+      return hasOnlyAllowedFields(data, ['displayName', 'email', 'photoURL', 'createdAt', 'settings']) &&
+             (!('displayName' in data) || data.displayName == null ||
+              (data.displayName is string && data.displayName.size() <= 100)) &&
+             (!('email' in data) || data.email == null ||
+              (data.email is string && data.email.size() <= 254)) &&
+             (!('photoURL' in data) || data.photoURL == null ||
+              (data.photoURL is string && data.photoURL.size() <= 1000)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('settings' in data) || isValidTeacherSettings(data.settings));
+    }
+
+    // 2. 방 문서 검증
+    function isValidRoomSettings(settings) {
+      return settings is map &&
+             hasRequiredFields(settings, ['timerMinutes', 'allowHints', 'maxStudents']) &&
+             hasOnlyAllowedFields(settings, ['timerMinutes', 'allowHints', 'maxStudents']) &&
+             (settings.timerMinutes == null ||
+              (settings.timerMinutes is number && settings.timerMinutes >= 1 && settings.timerMinutes <= 300)) &&
+             settings.allowHints is bool &&
+             settings.maxStudents is number && settings.maxStudents >= 1 && settings.maxStudents <= 500;
+    }
+
+    function isValidRoomStats(stats) {
+      return stats is map &&
+             hasOnlyAllowedFields(stats, ['totalStudents', 'totalMessages', 'activeStudents']) &&
+             (!('totalStudents' in stats) || (stats.totalStudents is int && stats.totalStudents >= 0)) &&
+             (!('totalMessages' in stats) || (stats.totalMessages is int && stats.totalMessages >= 0)) &&
+             (!('activeStudents' in stats) || (stats.activeStudents is int && stats.activeStudents >= -1000));
+    }
+
+    function isValidRoom(data) {
+      return hasRequiredFields(data, [
+               'roomCode', 'title', 'subject', 'gradeLevel', 'teacherId', 'teacherName',
+               'learningGoals', 'bannedWords', 'systemPrompt', 'status', 'settings', 'createdAt'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'roomCode', 'title', 'subject', 'gradeLevel', 'teacherId', 'teacherName',
+               'learningGoals', 'bannedWords', 'systemPrompt', 'customPrompt', 'persona',
+               'status', 'isGlobalFrozen', 'themeColor', 'settings', 'stats', 'createdAt', 'endedAt'
+             ]) &&
+             data.roomCode is string && data.roomCode.size() >= 4 && data.roomCode.size() <= 12 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 200 &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 100 &&
+             data.gradeLevel is string && data.gradeLevel.size() >= 1 && data.gradeLevel.size() <= 50 &&
+             data.teacherId is string && data.teacherId.size() >= 1 && data.teacherId.size() <= 128 &&
+             data.teacherName is string && data.teacherName.size() >= 1 && data.teacherName.size() <= 100 &&
+             data.learningGoals is list && data.learningGoals.size() <= 20 &&
+             data.bannedWords is list && data.bannedWords.size() <= 200 &&
+             data.systemPrompt is string && data.systemPrompt.size() >= 1 && data.systemPrompt.size() <= 20000 &&
+             (!('customPrompt' in data) || (data.customPrompt is string && data.customPrompt.size() <= 5000)) &&
+             (!('persona' in data) || data.persona in [
+               'socratic', 'friendly', 'strict', 'research', 'project', 'conceptExplorer', 'socraticFull'
+             ]) &&
+             data.status in ['active', 'paused', 'ended'] &&
+             (!('isGlobalFrozen' in data) || data.isGlobalFrozen is bool) &&
+             (!('themeColor' in data) || data.themeColor in ['indigo', 'violet', 'emerald', 'rose']) &&
+             isValidRoomSettings(data.settings) &&
+             (!('stats' in data) || isValidRoomStats(data.stats)) &&
+             data.createdAt is timestamp &&
+             (!('endedAt' in data) || data.endedAt == null || data.endedAt is timestamp);
+    }
+
+    // 학생이 허용된 stats 카운터만 정해진 증감(+1 / -1)으로 업데이트하는지 검증
+    function isValidStudentRoomStatsDelta(oldStats, newStats) {
+      let oldTotalStudents = oldStats.get('totalStudents', 0);
+      let oldActiveStudents = oldStats.get('activeStudents', 0);
+      let oldTotalMessages = oldStats.get('totalMessages', 0);
+      let newTotalStudents = newStats.get('totalStudents', 0);
+      let newActiveStudents = newStats.get('activeStudents', 0);
+      let newTotalMessages = newStats.get('totalMessages', 0);
+
+      return (
+        // 입장 (joinRoom): totalStudents +1, activeStudents +1
+        (newTotalStudents == oldTotalStudents + 1 &&
+         newActiveStudents == oldActiveStudents + 1 &&
+         newTotalMessages == oldTotalMessages) ||
+        // 퇴장 (leaveRoom): activeStudents -1
+        (newTotalStudents == oldTotalStudents &&
+         newActiveStudents == oldActiveStudents - 1 &&
+         newTotalMessages == oldTotalMessages) ||
+        // 메시지 전송 (student/assistant/system): totalMessages +1
+        (newTotalStudents == oldTotalStudents &&
+         newActiveStudents == oldActiveStudents &&
+         newTotalMessages == oldTotalMessages + 1)
+      );
+    }
+
+    function isValidStudentRoomStatsUpdate() {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stats']) &&
+             ('stats' in request.resource.data) &&
+             isValidRoomStats(request.resource.data.stats) &&
+             isValidStudentRoomStatsDelta(resource.data.get('stats', {}), request.resource.data.stats);
+    }
+
+    // 3. 학생 문서 검증
+    function isValidStudentStats(stats) {
+      return stats is map &&
+             hasRequiredFields(stats, ['messageCount', 'hintCount']) &&
+             hasOnlyAllowedFields(stats, ['messageCount', 'hintCount']) &&
+             stats.messageCount is int && stats.messageCount >= 0 &&
+             stats.hintCount is int && stats.hintCount >= 0;
+    }
+
+    function isValidPraiseBadge(badge) {
+      return badge is map &&
+             hasRequiredFields(badge, ['badgeId', 'label', 'emoji', 'sentAt']) &&
+             hasOnlyAllowedFields(badge, ['badgeId', 'label', 'emoji', 'color', 'sentAt']) &&
+             badge.badgeId is string && badge.badgeId.size() >= 1 && badge.badgeId.size() <= 50 &&
+             badge.label is string && badge.label.size() >= 1 && badge.label.size() <= 50 &&
+             badge.emoji is string && badge.emoji.size() >= 1 && badge.emoji.size() <= 20 &&
+             (!('color' in badge) || (badge.color is string && badge.color.size() <= 300)) &&
+             badge.sentAt is number && badge.sentAt > 0;
+    }
+
+    function isValidStudent(data) {
+      return hasRequiredFields(data, [
+               'nickname', 'joinedAt', 'lastActiveAt', 'isOnline',
+               'needsHelp', 'flagged', 'goalProgress', 'stats'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'nickname', 'joinedAt', 'lastActiveAt', 'isOnline', 'needsHelp',
+               'isFrozen', 'flagged', 'sentiment', 'goalProgress', 'stats',
+               'quizAnswer', 'quizAnsweredFor', 'quizSubmittedAt',
+               'praiseBadge', 'lastFlagReason'
+             ]) &&
+             data.nickname is string && data.nickname.size() >= 1 && data.nickname.size() <= 30 &&
+             data.joinedAt is timestamp &&
+             data.lastActiveAt is timestamp &&
+             data.isOnline is bool &&
+             data.needsHelp is bool &&
+             (!('isFrozen' in data) || data.isFrozen is bool) &&
+             data.flagged is bool &&
+             (!('sentiment' in data) || data.sentiment in ['positive', 'neutral', 'confused', 'frustrated']) &&
+             data.goalProgress is map && data.goalProgress.size() <= 20 &&
+             isValidStudentStats(data.stats) &&
+             (!('quizAnswer' in data) || (data.quizAnswer is string && data.quizAnswer.size() <= 2000)) &&
+             (!('quizAnsweredFor' in data) || (data.quizAnsweredFor is string && data.quizAnsweredFor.size() <= 128)) &&
+             (!('quizSubmittedAt' in data) || data.quizSubmittedAt is timestamp) &&
+             (!('praiseBadge' in data) || isValidPraiseBadge(data.praiseBadge)) &&
+             (!('lastFlagReason' in data) || (data.lastFlagReason is string && data.lastFlagReason.size() <= 1000));
+    }
+
+    // 4. 메시지 문서 검증
+    function isValidMessageMetadata(meta) {
+      return meta is map &&
+             hasOnlyAllowedFields(meta, ['tokensUsed', 'goalRelevance', 'needsHelpDetected']) &&
+             (!('tokensUsed' in meta) || (meta.tokensUsed is int && meta.tokensUsed >= 0)) &&
+             (!('goalRelevance' in meta) || (meta.goalRelevance is list && meta.goalRelevance.size() <= 20)) &&
+             (!('needsHelpDetected' in meta) || meta.needsHelpDetected is bool);
+    }
+
+    function isValidMessage(data) {
+      return hasRequiredFields(data, ['studentId', 'role', 'content', 'timestamp']) &&
+             hasOnlyAllowedFields(data, [
+               'studentId', 'role', 'type', 'content', 'imageUrl',
+               'timestamp', 'flaggedWord', 'isHint', 'metadata', 'reaction'
+             ]) &&
+             data.studentId is string && data.studentId.size() >= 1 && data.studentId.size() <= 128 &&
+             data.role in ['student', 'assistant', 'system', 'teacher'] &&
+             (!('type' in data) || data.type in ['chat', 'notice', 'quiz', 'system']) &&
+             data.content is string && data.content.size() <= 10000 &&
+             (data.content.size() > 0 || ('imageUrl' in data && isValidUrl(data.imageUrl))) &&
+             (!('imageUrl' in data) || isValidUrl(data.imageUrl)) &&
+             data.timestamp is timestamp &&
+             (!('flaggedWord' in data) || (data.flaggedWord is string && data.flaggedWord.size() <= 100)) &&
+             (!('isHint' in data) || data.isHint is bool) &&
+             (!('metadata' in data) || isValidMessageMetadata(data.metadata)) &&
+             (!('reaction' in data) || data.reaction in ['understood', 'confused']);
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // 1. 교사 정보
+    // ===============================================================
+    // 1. 교사 정보 (teachers/{teacherId}) — PII 보호, 비익명 본인만 접근
+    // ===============================================================
+
     match /teachers/{teacherId} {
-      // 교사 본인만 읽기/쓰기 가능
-      allow read, write: if request.auth != null && request.auth.uid == teacherId;
+      allow read: if isTeacherAuth() && isOwner(teacherId);
+      allow create: if isTeacherAuth() &&
+                       isOwner(teacherId) &&
+                       isValidTeacher(request.resource.data) &&
+                       (!('createdAt' in request.resource.data) || request.resource.data.createdAt == request.time);
+      allow update: if isTeacherAuth() &&
+                       isOwner(teacherId) &&
+                       isValidTeacher(request.resource.data);
+      allow delete: if false;
     }
 
-    // 2. 방 (Rooms)
-    match /rooms/{roomId} {
-      // 인증된 사용자(교사 또는 익명 인증된 학생)만 방 조회 가능
-      allow read: if request.auth != null;
-      // 생성은 교사 권한이 있는 경우(로그인 상태)
-      allow create: if request.auth != null;
-      // 수정: 방 생성 교사 또는 stats 필드만 업데이트하는 경우 허용
-      allow update: if request.auth != null && (
-                       request.auth.uid == resource.data.teacherId ||
-                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stats'])
-                    );
-      allow delete: if request.auth != null && request.auth.uid == resource.data.teacherId;
+    // ===============================================================
+    // 2. 방 (rooms/{roomId})
+    // ===============================================================
 
-      // 서브컬렉션: 학생 (Students)
+    match /rooms/{roomId} {
+      // 인증된 사용자(교사 또는 익명 인증 학생 — roomCode 입장 조회 포함)만 읽기 가능
+      allow read: if isAuthenticated();
+
+      // 생성: 비익명 교사만 가능, teacherId 위조 차단, 초기 상태/통계 검증
+      allow create: if isTeacherAuth() &&
+                       isValidRoom(request.resource.data) &&
+                       request.resource.data.teacherId == request.auth.uid &&
+                       request.resource.data.status == 'active' &&
+                       request.resource.data.createdAt == request.time &&
+                       request.resource.data.get('isGlobalFrozen', false) == false &&
+                       ('stats' in request.resource.data) &&
+                       request.resource.data.stats.get('totalStudents', -1) == 0 &&
+                       request.resource.data.stats.get('totalMessages', -1) == 0 &&
+                       request.resource.data.stats.get('activeStudents', -1) == 0;
+
+      // 수정: 방 생성 교사(스키마 검증 + 불변 필드 보호) 또는 해당 방 멤버 학생의 정당한 stats 증감(+1/-1)만 허용
+      allow update: if isValidRoom(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['teacherId', 'createdAt', 'roomCode']) &&
+                       (
+                         (isTeacherAuth() && resource.data.teacherId == request.auth.uid) ||
+                         (isRoomStudentAfter(roomId) && isValidStudentRoomStatsUpdate())
+                       );
+
+      // 삭제: 방 생성 교사만 가능
+      allow delete: if isTeacherAuth() && resource.data.teacherId == request.auth.uid;
+
+      // -------------------------------------------------------------
+      // 서브컬렉션: 학생 (rooms/{roomId}/students/{studentId})
+      // -------------------------------------------------------------
       match /students/{studentId} {
-        // 읽기: 인증된 사용자 (교사 또는 해당 학생)
-        allow read: if request.auth != null;
-        // 생성: 인증된 사용자이며, 자신의 studentId로만 생성 가능
-        allow create: if request.auth != null && request.auth.uid == studentId;
-        // 수정: 본인(단, isFrozen 필드는 수정 불가) 또는 방 소유 교사만 가능
-        allow update: if request.auth != null && (
-                        (request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId) ||
-                        (request.auth.uid == studentId && 
-                         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isFrozen']))
-                      );
-        // 삭제: 방 소유 교사만
-        allow delete: if request.auth != null && request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId;
+        // 읽기: 본인 학생 문서 또는 방 소유 교사만 허용 (타 학생 데이터 열람 차단)
+        allow read: if isAuthenticated() && (
+          request.auth.uid == studentId ||
+          isRoomTeacher(roomId)
+        );
+
+        // 생성: 본인 UID로만 입장 가능, 활성 방 존재 확인, 초기 상태 위조(isFrozen/flagged 등) 차단
+        allow create: if isAuthenticated() &&
+                         request.auth.uid == studentId &&
+                         roomExists(roomId) &&
+                         getRoom(roomId).status == 'active' &&
+                         isValidStudent(request.resource.data) &&
+                         request.resource.data.get('isFrozen', false) == false &&
+                         request.resource.data.flagged == false &&
+                         request.resource.data.needsHelp == false &&
+                         request.resource.data.stats.messageCount == 0 &&
+                         request.resource.data.stats.hintCount == 0 &&
+                         !('praiseBadge' in request.resource.data) &&
+                         !('lastFlagReason' in request.resource.data) &&
+                         request.resource.data.joinedAt == request.time &&
+                         request.resource.data.lastActiveAt == request.time;
+
+        // 수정: 방 소유 교사 또는 본인 학생(isFrozen/praiseBadge/lastFlagReason 수정 불가, flagged 해제 불가)
+        allow update: if isValidStudent(request.resource.data) && (
+          isRoomTeacher(roomId) ||
+          (isAuthenticated() &&
+           request.auth.uid == studentId &&
+           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isFrozen', 'praiseBadge', 'lastFlagReason']) &&
+           !(resource.data.get('flagged', false) == true && request.resource.data.get('flagged', false) == false) &&
+           (request.resource.data.joinedAt == resource.data.joinedAt || request.resource.data.joinedAt == request.time) &&
+           request.resource.data.stats.messageCount <= resource.data.get('stats', {}).get('messageCount', 0) + 1 &&
+           request.resource.data.stats.hintCount <= resource.data.get('stats', {}).get('hintCount', 0) + 1)
+        );
+
+        // 삭제: 방 소유 교사만 가능
+        allow delete: if isRoomTeacher(roomId);
       }
 
-      // 서브컬렉션: 메시지 (Messages)
+      // -------------------------------------------------------------
+      // 서브컬렉션: 메시지 (rooms/{roomId}/messages/{messageId})
+      // -------------------------------------------------------------
       match /messages/{messageId} {
-        // 읽기: 본인의 메시지, 공지사항(all), 또는 방을 생성한 교사 본인만 가능 (in 쿼리 정적 필터 매칭 보장)
-        allow read: if request.auth != null && (
-          resource.data.studentId in [request.auth.uid, 'all'] || 
-          request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId
+        // 읽기: 해당 방 멤버 학생의 본인 메시지/공지('all'), 또는 방 소유 교사만 허용
+        allow read: if isAuthenticated() && (
+          isRoomTeacher(roomId) ||
+          (isRoomStudent(roomId) && resource.data.studentId in [request.auth.uid, 'all'])
         );
-        // 생성: 교사는 언제든 가능하며, 학생은 방의 전체 Freeze 상태가 아닐 때만 가능 (get 런타임 에러 방지용 null-safe 적용)
-        allow create: if request.auth != null && (
-          request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId ||
-          (request.resource.data.studentId == request.auth.uid &&
-           get(/databases/$(database)/documents/rooms/$(roomId)).data.get('isGlobalFrozen', false) != true)
-        );
-        // 수정: 교사는 모든 수정이 가능하며, 학생은 자신의 메시지 또는 공지사항의 'reaction' 필드만 변경 가능
-        allow update: if request.auth != null && (
-          request.auth.uid == get(/databases/$(database)/documents/rooms/$(roomId)).data.teacherId ||
-          (resource.data.studentId in [request.auth.uid, 'all'] &&
-           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reaction']))
-        );
-        // 삭제 불가 (보존 원칙)
+
+        // 생성:
+        // - 교사: 본인 방에서 언제든 생성 가능 (스키마 + serverTimestamp 검증)
+        // - 학생: 해당 방 멤버이며, 본인 studentId, role!='teacher', type!='quiz',
+        //         방이 활성 상태이고 전체/개별 Freeze가 아닐 때만 허용
+        allow create: if isValidMessage(request.resource.data) &&
+                         request.resource.data.timestamp == request.time &&
+                         (
+                           isRoomTeacher(roomId) ||
+                           (isRoomStudent(roomId) &&
+                            request.resource.data.studentId == request.auth.uid &&
+                            request.resource.data.role in ['student', 'assistant', 'system'] &&
+                            (!('type' in request.resource.data) || request.resource.data.type in ['chat', 'notice', 'system']) &&
+                            roomExists(roomId) &&
+                            getRoom(roomId).status == 'active' &&
+                            getRoom(roomId).get('isGlobalFrozen', false) != true &&
+                            getStudent(roomId, request.auth.uid).get('isFrozen', false) != true)
+                         );
+
+        // 수정:
+        // - 교사: 불변 필드 보호 + 스키마 검증
+        // - 학생: 해당 방 멤버이며 본인 메시지의 reaction 필드만 변경 가능
+        allow update: if isValidMessage(request.resource.data) &&
+                         areImmutableFieldsUnchanged(['studentId', 'role', 'timestamp']) &&
+                         (
+                           isRoomTeacher(roomId) ||
+                           (isRoomStudent(roomId) &&
+                            resource.data.studentId == request.auth.uid &&
+                            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reaction']))
+                         );
+
+        // 삭제 불가 (대화 로그 보존 원칙)
         allow delete: if false;
+      }
+
+      // -------------------------------------------------------------
+      // 서브컬렉션: 세션 리포트 (rooms/{roomId}/reports/{reportId})
+      // -------------------------------------------------------------
+      match /reports/{reportId} {
+        // 읽기: 방 소유 교사만 가능 (Cloud Functions에서 생성한 최종 리포트)
+        allow read: if isRoomTeacher(roomId);
+        // 클라이언트 쓰기 전면 차단 (Admin SDK 전용)
+        allow write: if false;
       }
     }
   }

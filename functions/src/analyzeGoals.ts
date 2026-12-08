@@ -7,12 +7,15 @@ interface LearningGoal {
   text: string;
 }
 
-const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }); // Note: Requires GEMINI_API_KEY secret
+function getGenAI(): GoogleGenAI {
+  return new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+}
 
 export const analyzeLearningGoals = onDocumentCreated(
   {
     document: "rooms/{roomId}/messages/{messageId}",
     region: "asia-northeast3",
+    secrets: ["GEMINI_API_KEY"],
   },
   async (event) => {
     const snapshot = event.data;
@@ -64,8 +67,12 @@ JSON Output:
 
     try {
       // 4. Call Gemini
+      const ai = getGenAI();
       const response = await ai.models.generateContent({
         model: "gemini-2.5-flash",
+        config: {
+          responseMimeType: "application/json",
+        },
         contents: prompt,
       });
 

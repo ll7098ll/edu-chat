@@ -7,7 +7,21 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
-      "@": path.resolve(__dirname, "./src"),
+      "@": path.resolve(import.meta.dirname, "./src"),
+    },
+  },
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "firebase", test: /node_modules[\\/](firebase|@firebase)/ },
+            { name: "charts", test: /node_modules[\\/](recharts|d3-)/ },
+            { name: "motion", test: /node_modules[\\/](framer-motion|motion-)/ },
+            { name: "markdown", test: /node_modules[\\/](react-markdown|remark-|rehype-|katex|unified|mdast-|hast-)/ },
+          ],
+        },
+      },
     },
   },
 })
