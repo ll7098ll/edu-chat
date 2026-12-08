@@ -99,7 +99,7 @@ export function AdvisoryWidget({
         );
         let lastActiveTime = student.joinedAt?.toDate
           ? student.joinedAt.toDate().getTime()
-          : Date.now();
+          : presenceNow.getTime();
 
         if (studentMsgs.length > 0) {
           const lastMsg = studentMsgs[studentMsgs.length - 1];

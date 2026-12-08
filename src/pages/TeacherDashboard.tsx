@@ -180,7 +180,7 @@ export function TeacherDashboard() {
       const unsub = loadTeacherRooms(user.uid);
       return () => unsub();
     }
-  }, [user]);
+  }, [user, loadTeacherRooms]);
 
   // Migrate old rooms that are missing stats (runs once per room)
   const migratedRef = useRef<Set<string>>(new Set());

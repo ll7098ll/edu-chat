@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { useAuthStore } from "@/stores/authStore";
 import { useRoomStore } from "@/stores/roomStore";
@@ -30,15 +30,7 @@ export function StudentJoin() {
     if (step === "nickname") nicknameInputRef.current?.focus();
   }, [step]);
 
-  // Auto-verify URL code
-  useEffect(() => {
-    if (urlCode) {
-      handleCodeSubmit(urlCode);
-    }
-  }, [urlCode]);
-
-  const handleCodeSubmit = async (code?: string) => {
-    const codeToCheck = code ?? roomCode;
+  const verifyCode = useCallback(async (codeToCheck: string) => {
     if (codeToCheck.length < 6) {
       setError("6자리 코드를 입력해주세요.");
       return;
@@ -73,6 +65,19 @@ export function StudentJoin() {
       setError("오류가 발생했습니다. 다시 시도해주세요.");
       setIsLoading(false);
     }
+  }, [findRoomByCode]);
+
+  // Auto-verify URL code
+  useEffect(() => {
+    if (!urlCode) return;
+    const timer = setTimeout(() => {
+      void verifyCode(urlCode);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [urlCode, verifyCode]);
+
+  const handleCodeSubmit = async (code?: string) => {
+    await verifyCode(code ?? roomCode);
   };
 
   const handleJoin = async () => {

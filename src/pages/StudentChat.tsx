@@ -21,6 +21,39 @@ import { ConfettiEffect } from "@/components/effects/ConfettiEffect";
 import { MicroRoadmap } from "@/components/chat/MicroRoadmap";
 import { toast } from "sonner";
 import { HINT_REQUEST_PREFIX } from "@/lib/prompts";
+import type { PraiseBadge } from "@/types";
+
+interface SpeechRecognitionResultEvent {
+  results: {
+    [index: number]: {
+      [index: number]: {
+        transcript: string;
+      };
+    };
+  };
+}
+
+interface SpeechRecognitionErrorEventLike {
+  error: string;
+}
+
+interface SpeechRecognitionInstance {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onstart: (() => void) | null;
+  onresult: ((event: SpeechRecognitionResultEvent) => void) | null;
+  onerror: ((event: SpeechRecognitionErrorEventLike) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+}
+
+type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
+
+interface WindowWithSpeechRecognition extends Window {
+  SpeechRecognition?: SpeechRecognitionConstructor;
+  webkitSpeechRecognition?: SpeechRecognitionConstructor;
+}
 
 /** Generate contextual suggestion chips based on room topic */
 function getSuggestions(title: string, subject: string): string[] {
@@ -71,7 +104,7 @@ export function StudentChat() {
   const [speakingMsgId, setSpeakingMsgId] = useState<string | null>(null);
   const [isRecording, setIsRecording] = useState(false);
   const [showPraiseModal, setShowPraiseModal] = useState(false);
-  const [praiseBadgeData, setPraiseBadgeData] = useState<any>(null);
+  const [praiseBadgeData, setPraiseBadgeData] = useState<PraiseBadge | null>(null);
   const lastSeenPraiseSentAtRef = useRef<number>(0);
 
   // ─── Phase 18: 슬라이딩 윈도우 가상화 상태 ───
@@ -148,7 +181,8 @@ export function StudentChat() {
 
   // STT (Speech-to-Text) 브라우저 마이크 음성 입력 인식 핸들러
   const handleToggleSTT = () => {
-    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const win = window as WindowWithSpeechRecognition;
+    const SpeechRecognition = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SpeechRecognition) {
       toast.error("이 브라우저는 음성 인식을 지원하지 않습니다. 크롬 또는 사파리를 이용해 주세요! 🎙️");
       return;
@@ -169,7 +203,7 @@ export function StudentChat() {
         toast.info("🎙️ 음성 인식을 시작했습니다. 마이크에 말씀해 주세요.");
       };
 
-      recognition.onresult = (event: any) => {
+      recognition.onresult = (event: SpeechRecognitionResultEvent) => {
         const transcript = event.results[0][0].transcript;
         if (transcript.trim()) {
           setInput((prev) => (prev ? prev + " " + transcript : transcript));
@@ -177,7 +211,7 @@ export function StudentChat() {
         }
       };
 
-      recognition.onerror = (event: any) => {
+      recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
         console.error("STT Error:", event.error);
         if (event.error === "not-allowed") {
           toast.error("마이크 사용 권한이 거부되었습니다. 설정에서 승인해 주세요!");
@@ -227,7 +261,7 @@ export function StudentChat() {
   useEffect(() => {
     if (currentRoom?.themeColor) {
       import("@/lib/theme").then(({ applyThemeColor }) => {
-        applyThemeColor(currentRoom.themeColor as any);
+        applyThemeColor(currentRoom.themeColor);
       });
     }
     return () => {
@@ -243,7 +277,7 @@ export function StudentChat() {
     const u2 = subscribeToMessages(roomId, user.uid);
     const u3 = subscribeToCurrentStudent(roomId, user.uid);
     return () => { u1(); u2(); u3(); clearMessages(); };
-  }, [roomId, user]);
+  }, [roomId, user, subscribeToRoom, subscribeToMessages, subscribeToCurrentStudent, clearMessages]);
 
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
@@ -309,7 +343,7 @@ export function StudentChat() {
 
     const studentId = user.uid;
     let lastPresence: boolean | null = null;
-    let throttleTimeout: any = null;
+    let throttleTimeout: ReturnType<typeof setTimeout> | null = null;
 
     const throttledUpdatePresence = (isOnline: boolean) => {
       if (lastPresence === isOnline) return;

@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { getAIAdapter } from "@/lib/ai";
+import type { ChatMessage } from "@/lib/ai/aiAdapter";
 import { Timestamp, type Unsubscribe } from "firebase/firestore";
 import type { Message, LearningGoal } from "@/types";
 import { checkBannedWords } from "@/lib/bannedWords";
@@ -10,6 +11,14 @@ import { analyzeMessageHistory } from "@/lib/sentimentAnalyzer";
 
 // Module-level map to track debounce timers for evaluation per student
 const _evaluationDebounceTimers: Record<string, NodeJS.Timeout> = {};
+
+function getErrorStatus(error: unknown): number | undefined {
+  if (typeof error === "object" && error !== null && "status" in error) {
+    const status = (error as { status?: unknown }).status;
+    return typeof status === "number" ? status : undefined;
+  }
+  return undefined;
+}
 
 interface ChatStore {
   messages: Message[];
@@ -100,8 +109,8 @@ export const useChatStore = create<ChatStore>((set, get) => ({
 
     // 4. Gemini conversation history - 최근 12개 대화만 유지 (Sliding Context Window로 속도 및 비용 최적화)
     const recentMessages = messages.slice(-12);
-    const conversationHistory: any[] = recentMessages.map((m) => {
-      const role = m.role === "assistant" ? "model" : "user";
+    const conversationHistory: ChatMessage[] = recentMessages.map((m) => {
+      const role: ChatMessage["role"] = m.role === "assistant" ? "model" : "user";
       const text = m.role === "system"
         ? `[SYSTEM MESSAGE / INSTRUCTION TO AI]: ${m.content}`
         : m.content;
@@ -136,8 +145,9 @@ export const useChatStore = create<ChatStore>((set, get) => ({
               set({ streamingContent: accumulated });
             },
           });
-        } catch (error: any) {
-          if (retries > 0 && (error.status === 429 || error.status >= 500)) {
+        } catch (error: unknown) {
+          const status = getErrorStatus(error);
+          if (retries > 0 && (status === 429 || (status !== undefined && status >= 500))) {
             console.warn(`[Gemini API] 일시적 오류 발생. ${delay}ms 후 재시도...`, error);
             await new Promise((resolve) => setTimeout(resolve, delay));
             accumulated = "";
@@ -213,12 +223,13 @@ export const useChatStore = create<ChatStore>((set, get) => ({
         console.warn("[Sentiment] 분석 실패:", err);
       }
 
-    } catch (error) {
+    } catch (error: unknown) {
       console.error("Gemini API error:", error);
+      const status = getErrorStatus(error);
       let friendlyErrMsg = "앗, AI 선생님과 연결이 잠시 끊어졌어요. 조금 뒤에 다시 시도해 주세요! 🥲";
-      if ((error as any).status === 429) {
+      if (status === 429) {
         friendlyErrMsg = "AI 선생님이 너무 많은 질문을 받고 있어서 잠시 쉬고 있어요. 조금만 기다려주세요! ⏳";
-      } else if ((error as any).status === 403) {
+      } else if (status === 403) {
         friendlyErrMsg = "AI 선생님과 연결할 수 있는 권한이 없어요. 선생님께 문의해 주세요! 🛑";
       }
 

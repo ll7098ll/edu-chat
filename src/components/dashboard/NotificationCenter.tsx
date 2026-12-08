@@ -85,21 +85,22 @@ export function NotificationCenter({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {/* @ts-ignore */}
-      <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className="relative gap-2 mb-2"
-        >
-          <Bell className="h-4 w-4" />
-          알림
-          {unreadCount > 0 && (
-            <Badge className="absolute -top-2 -right-2 h-5 min-w-5 flex items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[10px] px-1.5 animate-bounce">
-              {unreadCount > 99 ? "99+" : unreadCount}
-            </Badge>
-          )}
-        </Button>
+      <DialogTrigger
+        render={
+          <Button
+            variant="outline"
+            size="sm"
+            className="relative gap-2 mb-2"
+          />
+        }
+      >
+        <Bell className="h-4 w-4" />
+        알림
+        {unreadCount > 0 && (
+          <Badge className="absolute -top-2 -right-2 h-5 min-w-5 flex items-center justify-center rounded-full bg-destructive text-destructive-foreground text-[10px] px-1.5 animate-bounce">
+            {unreadCount > 99 ? "99+" : unreadCount}
+          </Badge>
+        )}
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg max-h-[80vh] rounded-2xl">
         <DialogHeader>

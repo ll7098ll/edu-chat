@@ -91,7 +91,7 @@ export const MessageRepository = {
       where("studentId", "in", [studentId, "all"])
     );
     return onSnapshot(q, (snapshot) => {
-      const all = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as any);
+      const all = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as Message);
       
       // timestamp 오름차순 정렬 (serverTimestamp 지연 시 Date.now() 또는 fallback 적용)
       all.sort((a, b) => {
@@ -100,7 +100,7 @@ export const MessageRepository = {
         return timeA - timeB;
       });
 
-      onData(all as Message[]);
+      onData(all);
     });
   },
 

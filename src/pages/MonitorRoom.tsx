@@ -149,11 +149,8 @@ export function MonitorRoom() {
   const { currentRoom, students, subscribeToRoom, subscribeToStudents, updateRoomStatus } = useRoomStore();
   const [selectedStudentId, setSelectedStudentId] = useState<string | null>(null);
   const [allMessages, setAllMessages] = useState<Message[]>([]);
-  const [showAllMessages, setShowAllMessages] = useState(false);
-
-  useEffect(() => {
-    setShowAllMessages(false);
-  }, [selectedStudentId]);
+  const [expandedStudentId, setExpandedStudentId] = useState<string | null>(null);
+  const showAllMessages = selectedStudentId !== null && expandedStudentId === selectedStudentId;
 
   const [quizContent, setQuizContent] = useState("");
   const [broadcastType, setBroadcastType] = useState<"notice" | "quiz">("notice");
@@ -197,7 +194,7 @@ export function MonitorRoom() {
     allMessages.forEach(m => {
       if (m.role === "student" || m.role === "assistant" || m.role === "teacher") {
         const cleanContent = m.content.replace(/\[HINT_REQUEST\]\s*/g, "");
-        const words = cleanContent.split(/[\s,.\?!~"'\(\)\[\]]+/);
+        const words = cleanContent.split(/[\s,.?!~"'()[\]]+/);
         words.forEach(w => {
           let cleanW = w.replace(/들$/, "");
           const suffix2 = /^(.*?)(에서|으로|까지|부터|입니다|습니다|어요|아요|듯이|처럼|마다|보다|로서|로써|라고|다는|라는|한다|이다|하다|하기|하러|인지|인데|할까|될까|위해|대해|주세|주세요|알려줘|알려|어떻게|무엇|그렇다면|없다면|있다면|있을까|없을까|있어|없어|있고|없고|같아|같아요|같다|있습|없습|하는|되는|있는|없는|된|한|할|될|그려진|나타낸|사용하|의미하|필요한|어려울|약속된)$/;
@@ -295,7 +292,7 @@ export function MonitorRoom() {
   useEffect(() => {
     if (currentRoom?.themeColor) {
       import("@/lib/theme").then(({ applyThemeColor }) => {
-        applyThemeColor(currentRoom.themeColor as any);
+        applyThemeColor(currentRoom.themeColor);
       });
     }
     return () => {
@@ -310,7 +307,7 @@ export function MonitorRoom() {
     const u1 = subscribeToRoom(roomId);
     const u2 = subscribeToStudents(roomId);
     return () => { u1(); u2(); };
-  }, [roomId]);
+  }, [roomId, subscribeToRoom, subscribeToStudents]);
 
   useEffect(() => {
     if (!roomId) return;
@@ -1155,7 +1152,7 @@ export function MonitorRoom() {
                                 variant="outline"
                                 size="sm"
                                 className="text-xs bg-primary/5 hover:bg-primary/10 border-primary/20 text-primary rounded-full px-4 py-1.5 cursor-pointer shadow-sm hover:scale-105 transition-all font-semibold"
-                                onClick={() => setShowAllMessages(true)}
+                                onClick={() => setExpandedStudentId(selectedStudentId)}
                               >
                                 💬 이전 대화 불러오기 (+{studentMessages.length - 60}개)
                               </Button>

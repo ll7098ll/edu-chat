@@ -113,7 +113,7 @@ export const useRoomStore = create<RoomStore>((set) => ({
         endedAt: null,
       };
 
-      const roomId = await RoomRepository.create(roomData as any);
+      const roomId = await RoomRepository.create(roomData);
       set({ isLoading: false });
       return roomId;
     } catch (error) {

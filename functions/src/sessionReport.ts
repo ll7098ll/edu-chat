@@ -1,6 +1,22 @@
 import { onDocumentUpdated } from "firebase-functions/v2/firestore";
 import * as admin from "firebase-admin";
 
+interface LearningGoal {
+  id: string;
+  text: string;
+}
+
+interface StudentDoc {
+  id: string;
+  nickname?: string;
+  goalProgress?: Record<string, number>;
+  stats?: {
+    messageCount?: number;
+  };
+  flagged?: boolean;
+  needsHelp?: boolean;
+}
+
 export const generateSessionReport = onDocumentUpdated(
   {
     document: "rooms/{roomId}",
@@ -22,10 +38,13 @@ export const generateSessionReport = onDocumentUpdated(
       try {
         // 1. Fetch all students
         const studentsSnapshot = await db.collection("rooms").doc(roomId).collection("students").get();
-        const students = studentsSnapshot.docs.map(doc => ({ id: doc.id, ...(doc.data() as any) }));
+        const students: StudentDoc[] = studentsSnapshot.docs.map(doc => ({
+          id: doc.id,
+          ...(doc.data() as Omit<StudentDoc, "id">),
+        }));
 
         // 2. Fetch room learning goals
-        const learningGoals = after.learningGoals || [];
+        const learningGoals: LearningGoal[] = after.learningGoals || [];
 
         // 3. Aggregate data
         const totalStudents = students.length;
@@ -35,7 +54,7 @@ export const generateSessionReport = onDocumentUpdated(
 
         // Calculate average goal progress across the class
         const classGoalAverages: Record<string, number> = {};
-        learningGoals.forEach((goal: any) => {
+        learningGoals.forEach((goal) => {
           let sum = 0;
           let count = 0;
           students.forEach(student => {
@@ -66,7 +85,7 @@ export const generateSessionReport = onDocumentUpdated(
         reportMarkdown += `- **주의 필요(금칙어 등):** ${totalFlags}건\n\n`;
 
         reportMarkdown += `## 학습 목표 달성도 (반 평균)\n`;
-        learningGoals.forEach((goal: any, index: number) => {
+        learningGoals.forEach((goal, index: number) => {
           reportMarkdown += `${index + 1}. ${goal.text}: **${classGoalAverages[goal.id] || 0}%**\n`;
         });
         reportMarkdown += `\n`;

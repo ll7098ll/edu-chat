@@ -514,16 +514,16 @@ export function CreateRoom() {
                     이 교실과 학생 대화방의 메인 포인트 테마 색상을 지정합니다
                   </p>
                   <div className="grid grid-cols-4 gap-3">
-                    {[
+                    {([
                       { id: "indigo", label: "인디고 블루", colorClass: "bg-indigo-600" },
                       { id: "violet", label: "바이올렛 퍼플", colorClass: "bg-violet-600" },
                       { id: "emerald", label: "에메랄드 그린", colorClass: "bg-emerald-600" },
                       { id: "rose", label: "로즈 핑크", colorClass: "bg-rose-600" }
-                    ].map((t) => (
+                    ] as const).map((t) => (
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => setThemeColor(t.id as any)}
+                        onClick={() => setThemeColor(t.id)}
                         className={`relative flex flex-col items-center justify-between p-3.5 rounded-2xl border transition-all duration-300 cursor-pointer hover:shadow-md hover:scale-[1.02] active:scale-95 ${
                           themeColor === t.id
                             ? "bg-card border-primary ring-2 ring-primary/20 shadow-sm"

@@ -2,6 +2,11 @@ import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import * as admin from "firebase-admin";
 import { GoogleGenAI } from "@google/genai";
 
+interface LearningGoal {
+  id: string;
+  text: string;
+}
+
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }); // Note: Requires GEMINI_API_KEY secret
 
 export const analyzeLearningGoals = onDocumentCreated(
@@ -49,7 +54,7 @@ Based on the student's responses, assess their progress towards the following le
 Return ONLY a valid JSON object where the keys are the goal IDs and the values are the integer progress (0-100). No markdown formatting.
 
 Learning Goals:
-${learningGoals.map((g: any) => `- ID: ${g.id}, Goal: ${g.text}`).join("\n")}
+${(learningGoals as LearningGoal[]).map((g) => `- ID: ${g.id}, Goal: ${g.text}`).join("\n")}
 
 Conversation Context:
 ${conversationContext}
@@ -73,7 +78,7 @@ JSON Output:
       const studentRef = db.collection("rooms").doc(roomId).collection("students").doc(studentId);
       
       // Update each goal individually to avoid overwriting others if they weren't in the output
-      const updateData: Record<string, any> = {};
+      const updateData: Record<string, number> = {};
       for (const [goalId, progress] of Object.entries(progressUpdates)) {
         if (typeof progress === 'number') {
            updateData[`goalProgress.${goalId}`] = progress;

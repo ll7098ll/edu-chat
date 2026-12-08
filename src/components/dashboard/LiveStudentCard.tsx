@@ -159,13 +159,13 @@ export const LiveStudentCard = React.memo(
                     <span className="line-clamp-1">⚠️ 앗, AI 선생님과 연결이 잠시 끊어졌어요. 조금 뒤에 다시 시도해 주세요! 🥲</span>
                   ) : msg.role === "system" && (msg.type === "quiz" || msg.type === "notice") ? (
                     <div className="prose prose-sm max-w-none [&>p]:mb-0 [&>p]:inline whitespace-pre-wrap text-[11px] leading-snug line-clamp-2">
-                      <ReactMarkdown components={{ p: ({node, ...props}) => <span {...props} /> }}>
+                      <ReactMarkdown components={{ p: ({ children }) => <span>{children}</span> }}>
                         {msg.content}
                       </ReactMarkdown>
                     </div>
                   ) : msg.role === "assistant" ? (
                     <div className="prose prose-sm max-w-none [&>p]:mb-0 [&>p]:inline whitespace-pre-wrap text-[11px] leading-snug line-clamp-2">
-                      <ReactMarkdown components={{ p: ({node, ...props}) => <span {...props} /> }}>
+                      <ReactMarkdown components={{ p: ({ children }) => <span>{children}</span> }}>
                         {msg.content}
                       </ReactMarkdown>
                     </div>

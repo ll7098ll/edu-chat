@@ -53,7 +53,7 @@ export function ChatBubble({
   }
 
   // Style variants
-  let bubbleStyles = "";
+  let bubbleStyles: string;
   if (isStudent) {
     if (isHintRequest) {
       bubbleStyles = "bg-gradient-to-r from-amber-100 to-orange-100 dark:from-amber-900/40 dark:to-orange-900/40 text-amber-900 dark:text-amber-100 rounded-br-md ml-auto border border-amber-300 dark:border-amber-700 shadow-sm";

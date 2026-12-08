@@ -12,7 +12,7 @@ export function checkIsOnline(student: Student, now = new Date()): boolean {
 
   const lastActiveDate = student.lastActiveAt.toDate
     ? student.lastActiveAt.toDate()
-    : new Date(student.lastActiveAt as any);
+    : new Date(student.lastActiveAt as unknown as string | number | Date);
 
   const diffSeconds = (now.getTime() - lastActiveDate.getTime()) / 1000;
   

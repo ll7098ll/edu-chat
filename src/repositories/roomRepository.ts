@@ -11,6 +11,7 @@ import {
   onSnapshot,
   serverTimestamp,
   increment,
+  type FieldValue,
   type Unsubscribe,
 } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
@@ -24,7 +25,7 @@ import type { Room, Student } from "@/types";
  */
 export const RoomRepository = {
   /** 방 생성 */
-  async create(roomData: Omit<Room, "id">): Promise<string> {
+  async create(roomData: Omit<Room, "id" | "createdAt"> & { createdAt: Room["createdAt"] | FieldValue }): Promise<string> {
     const docRef = await addDoc(collection(db, "rooms"), roomData);
     return docRef.id;
   },

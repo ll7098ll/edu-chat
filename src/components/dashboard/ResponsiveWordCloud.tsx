@@ -7,10 +7,15 @@ interface ResponsiveWordCloudProps {
   tick?: number;
 }
 
+interface CloudWord extends cloud.Word {
+  text: string;
+  value: number;
+}
+
 export default function ResponsiveWordCloud({ keywords, tick = 0 }: ResponsiveWordCloudProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
-  const [cloudWords, setCloudWords] = useState<any[]>([]);
+  const [cloudWords, setCloudWords] = useState<CloudWord[]>([]);
 
   // 컨테이너 크기 측정 (ResizeObserver 사용)
   useEffect(() => {
@@ -45,16 +50,16 @@ export default function ResponsiveWordCloud({ keywords, tick = 0 }: ResponsiveWo
       return seed / 233280;
     };
 
-    const layout = cloud()
+    const layout = cloud<CloudWord>()
       .size([width, height])
       .words(keywords.map(([text, value]) => ({ text, value })))
       .padding(8)
       .rotate(() => (random() > 0.8 ? (random() > 0.5 ? 90 : -90) : 0))
       .font("Pretendard, sans-serif")
       .fontWeight("800")
-      .fontSize((d: any) => Math.min(16 + Math.pow(d.value, 0.7) * 15, 65))
+      .fontSize((d) => Math.min(16 + Math.pow(d.value, 0.7) * 15, 65))
       .random(random)
-      .on("end", (computedWords: any) => {
+      .on("end", (computedWords: CloudWord[]) => {
         setCloudWords(computedWords);
       });
       
@@ -102,10 +107,10 @@ export default function ResponsiveWordCloud({ keywords, tick = 0 }: ResponsiveWo
               animate={{
                 opacity: 1,
                 scale: 1,
-                left: `${width / 2 + w.x}px`,
-                top: `${height / 2 + w.y}px`,
-                rotate: w.rotate,
-                fontSize: `${w.size}px`,
+                left: `${width / 2 + (w.x ?? 0)}px`,
+                top: `${height / 2 + (w.y ?? 0)}px`,
+                rotate: w.rotate ?? 0,
+                fontSize: `${w.size ?? 16}px`,
                 color: twColors[(i + tick) % twColors.length],
                 x: "-50%",
                 y: "-50%"

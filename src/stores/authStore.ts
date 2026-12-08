@@ -86,7 +86,7 @@ export const useAuthStore = create<AuthStore>((set) => ({
     }
   },
 
-  loginAsStudent: async (_nickname: string) => {
+  loginAsStudent: async () => {
     set({ isLoading: true });
     try {
       const result = await signInAnonymously(auth);
