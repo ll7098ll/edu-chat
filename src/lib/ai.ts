@@ -32,7 +32,7 @@ export function resetAI(): void {
 }
 
 /** 현재 Gemini 모델 이름 상수 (환경 변수로 오버라이드 가능) */
-export const GEMINI_MODEL = import.meta.env.VITE_GEMINI_MODEL || "gemini-2.5-flash-lite";
+export const GEMINI_MODEL = import.meta.env.VITE_GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 /** 기본 생성 설정 */
 export const DEFAULT_GENERATE_CONFIG = {
