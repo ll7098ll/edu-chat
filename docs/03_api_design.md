@@ -27,32 +27,31 @@
 
 ---
 
-## 🤖 Gemini AI SDK — 클라이언트 사이드
+## 🤖 Firebase AI Logic — 클라이언트 사이드
 
 ### SDK 구성
 
-EduChat은 `@google/genai` SDK를 사용하여 **클라이언트에서 직접** Gemini API를 호출합니다.
+EduChat은 클라이언트에 Gemini API 키를 노출하지 않고 **Firebase AI Logic (`firebase/ai`, `GoogleAIBackend`)**을 통해 스트리밍 대화와 JSON 생성을 호출합니다. 실제 호출은 `AIEngineAdapter` 인터페이스(`src/lib/ai/aiAdapter.ts`)와 `GeminiAdapter`(`src/lib/ai/geminiAdapter.ts`)로 추상화되어 있습니다.
 
 ```typescript
 // src/lib/ai.ts — Singleton Factory 패턴
-import { GoogleGenAI } from "@google/genai";
+import { getAI as getFirebaseAI, GoogleAIBackend, type AI } from "firebase/ai";
+import { app } from "./firebase";
 
-let _aiInstance: GoogleGenAI | null = null;
+let _aiInstance: AI | null = null;
 
-export function getAI(): GoogleGenAI {
+export function getAI(): AI {
   if (!_aiInstance) {
-    const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
-    _aiInstance = new GoogleGenAI({ apiKey });
+    _aiInstance = getFirebaseAI(app, { backend: new GoogleAIBackend() });
   }
   return _aiInstance;
 }
 
-export const GEMINI_MODEL = "gemini-3.1-flash-lite" as const;
+export const GEMINI_MODEL = import.meta.env.VITE_GEMINI_MODEL || "gemini-3.5-flash-lite";
 
 export const DEFAULT_GENERATE_CONFIG = {
-  thinkingConfig: {
-    thinkingLevel: "MINIMAL",    // 경량 추론 모드
-  },
+  temperature: 0.7,
+  maxOutputTokens: 300,
 } as const;
 ```
 
@@ -61,20 +60,20 @@ export const DEFAULT_GENERATE_CONFIG = {
 ```mermaid
 sequenceDiagram
     participant Store as 🐻 chatStore
-    participant AI as 🤖 getAI()
-    participant Gemini as ✨ Gemini API
+    participant Adapter as 🤖 GeminiAdapter
+    participant Gemini as ✨ Firebase AI Logic (Gemini)
 
     Store->>Store: 1. 대화 히스토리 구성
     Note over Store: messages → { role, parts } 변환<br/>system 메시지 → [SYSTEM MESSAGE] 래핑
     
-    Store->>AI: 2. getAI() — Singleton 인스턴스 획득
-    Store->>Store: 3. config 조합<br/>DEFAULT_GENERATE_CONFIG + systemInstruction
+    Store->>Adapter: 2. getAIAdapter().generateStream(...)
+    Adapter->>Adapter: 3. getGenerativeModel(getAI(), { model, systemInstruction, generationConfig })
     
-    Store->>Gemini: 4. ai.models.generateContentStream({<br/>  model, config, contents<br/>})
+    Adapter->>Gemini: 4. model.generateContentStream({ contents })
     
     loop 스트리밍 응답
-        Gemini-->>Store: chunk.text
-        Store->>Store: streamingContent += chunk.text
+        Gemini-->>Adapter: chunk.text()
+        Adapter-->>Store: onChunk(chunkText)
         Store->>Store: set({ streamingContent })
     end
     
@@ -82,27 +81,25 @@ sequenceDiagram
     Store->>Store: 6. Firestore에 완성된 응답 저장
 ```
 
-### API 호출 코드 (chatStore.ts)
+### API 호출 코드 (`src/lib/ai/geminiAdapter.ts`)
 
 ```typescript
 // 핵심 호출 부분
 const ai = getAI();
-const config = { 
-  ...DEFAULT_GENERATE_CONFIG, 
-  systemInstruction: systemPrompt   // 교사가 설정한 시스템 프롬프트
-};
-
-const response = await ai.models.generateContentStream({
-  model: GEMINI_MODEL,              // "gemini-3.1-flash-lite"
-  config,
-  contents: conversationHistory,     // [{ role, parts }] 배열
+const model = getGenerativeModel(ai, {
+  model: GEMINI_MODEL,              // 기본값: "gemini-3.5-flash-lite"
+  systemInstruction: systemPrompt,  // 교사가 설정한 시스템 프롬프트
+  generationConfig: { ...DEFAULT_GENERATE_CONFIG },
 });
 
-let fullResponse = "";
-for await (const chunk of response) {
-  if (chunk.text) {
-    fullResponse += chunk.text;
-    set({ streamingContent: fullResponse });  // UI 실시간 업데이트
+const result = await model.generateContentStream({ contents: formattedContents });
+
+let fullText = "";
+for await (const chunk of result.stream) {
+  const chunkText = chunk.text();
+  if (chunkText) {
+    fullText += chunkText;
+    onChunk(chunkText);             // UI 실시간 업데이트
   }
 }
 ```

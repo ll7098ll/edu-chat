@@ -42,21 +42,21 @@ graph TB
     subgraph FirebaseServices["☁️ Firebase Platform"]
         direction TB
         Auth["🔐 Firebase Auth<br/><small>Google Sign-In<br/>Anonymous Sign-In</small>"]
-        Firestore["🗄️ Cloud Firestore<br/><small>rooms / students / messages<br/>실시간 onSnapshot</small>"]
-        Storage["📦 Firebase Storage<br/><small>chat_images/{roomId}/{studentId}<br/>5MB 제한, 이미지만</small>"]
-        Hosting["🌐 Firebase Hosting<br/><small>SPA 정적 배포<br/>CDN 글로벌 배포</small>"]
-        Functions["⚡ Cloud Functions v2<br/><small>학습목표 분석<br/>세션 리포트 생성</small>"]
+        AppCheck["🛡️ Firebase App Check<br/><small>reCAPTCHA Enterprise (선택)</small>"]
+        Firestore["🗄️ Cloud Firestore<br/><small>rooms / students / messages<br/>압축 이미지 Data URL · 실시간 onSnapshot</small>"]
+        Hosting["🌐 Firebase Hosting<br/><small>SPA 정적 배포<br/>HTTP 보안 헤더 · CDN 캐싱</small>"]
+        Functions["⚡ Cloud Functions v2 (Node 22)<br/><small>학습목표 분석 · 문맥 감시<br/>세션 리포트 생성</small>"]
     end
 
     subgraph AIEngine["🤖 AI Engine"]
-        Gemini["✨ Gemini 3.1 Flash Lite<br/><small>@google/genai SDK<br/>Thinking: MINIMAL<br/>스트리밍 응답</small>"]
+        Gemini["✨ Firebase AI Logic<br/><small>firebase/ai (GoogleAIBackend)<br/>gemini-3.5-flash-lite<br/>스트리밍 응답</small>"]
     end
 
     TD -->|"Google 로그인"| Auth
     SC -->|"익명 로그인"| Auth
+    Clients -.->|"토큰 검증"| AppCheck
     TD <-->|"방 CRUD · 학생 목록<br/>onSnapshot 실시간"| Firestore
-    SC <-->|"메시지 읽기/쓰기<br/>onSnapshot 실시간"| Firestore
-    SC -->|"이미지 업로드<br/>(Base64 → Storage)"| Storage
+    SC <-->|"메시지·압축 이미지 읽기/쓰기<br/>onSnapshot 실시간"| Firestore
     SC -->|"generateContentStream<br/>스트리밍 대화"| Gemini
     Functions -->|"Firestore 트리거"| Firestore
     Functions -->|"분석 요청"| Gemini
@@ -81,8 +81,7 @@ sequenceDiagram
     participant S as 👩‍🎓 학생
     participant BW as 🛡️ 금칙어 필터
     participant FS as 🗄️ Firestore
-    participant ST as 📦 Storage
-    participant AI as 🤖 Gemini AI
+    participant AI as 🤖 Firebase AI Logic (Gemini)
     participant T as 👨‍🏫 교사 대시보드
 
     S->>BW: 메시지 + (선택) 이미지 전송
@@ -95,9 +94,8 @@ sequenceDiagram
         FS-->>T: 🚨 금칙어 알림 (실시간)
     else ✅ 통과
         opt 📷 이미지 첨부 시
-            S->>ST: 이미지 업로드 (5MB 제한)
-            ST-->>S: Download URL 반환
-            S->>S: Base64 인코딩 (Gemini용)
+            S->>S: Canvas JPEG 압축 (imageCompressor.ts, <= 400KB Data URL)
+            S->>S: Base64 inlineData 준비 (Gemini 멀티모달용)
         end
         
         S->>FS: 학생 메시지 저장
@@ -283,9 +281,9 @@ graph TB
 
 | 계층 | 보호 대상 | 구현 방식 |
 |:---:|:---|:---|
-| 🔐 **인증** | 사용자 식별 | Firebase Auth (Google + Anonymous) |
+| 🔐 **인증** | 사용자 식별 | Firebase Auth (Google + Anonymous) · App Check(선택) |
 | 🛡️ **접근 제어** | 데이터 읽기/쓰기 | Firestore Security Rules |
-| 📦 **파일 보안** | 업로드 파일 | Storage Rules (타입/크기 제한) |
+| 🖼️ **이미지 보안** | 첨부 이미지 | 클라이언트 Canvas JPEG 재인코딩(`<= 400KB`) + Firestore Data URL 규칙 검증 |
 | 🚨 **콘텐츠 안전** | 유해 콘텐츠 | 키워드 + AI 문맥 분석 2단계 |
 
 ---
@@ -294,12 +292,12 @@ graph TB
 
 | 영역 | 전략 | 상세 |
 |:---|:---|:---|
-| 🤖 **AI 인스턴스** | Singleton Factory | `GoogleGenAI` 인스턴스 1개만 생성하여 재사용 |
-| 📡 **실시간 동기화** | Firestore `onSnapshot` | 폴링 없이 서버 푸시로 즉시 반영 |
+| 🤖 **AI 인스턴스** | Singleton Factory | Firebase AI Logic (`firebase/ai`) 인스턴스·어댑터 1회 생성 후 재사용 |
+| 📡 **실시간 동기화** | Firestore `onSnapshot` | 폴링 없이 서버 푸시 + 멀티탭 IndexedDB 오프라인 캐싱 |
 | 🌊 **스트리밍 응답** | `generateContentStream` | 전체 응답 대기 없이 chunk 단위 실시간 렌더링 |
-| 📦 **코드 분할** | Vite Dynamic Import | Firebase Storage SDK는 필요 시점에만 로드 |
+| 📦 **코드 분할** | Vite 8 Rolldown | `firebase`, `charts`, `motion`, `markdown` 벤더 청크 분리 + `React.lazy` |
 | 💾 **임시 저장** | localStorage | 방 생성 중간 데이터를 브라우저에 저장 |
-| 🧠 **추론 경량화** | Thinking: MINIMAL | AI 추론 비용 최소화 (빠른 응답) |
+| 🧠 **응답 경량화** | `gemini-3.5-flash-lite` | 경량 모델 + `maxOutputTokens: 300`으로 빠른 응답 유지 |
 
 ---
 

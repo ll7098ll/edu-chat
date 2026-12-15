@@ -31,26 +31,30 @@
 
 | 도구 | 설치 | 확인 |
 |:---|:---|:---|
-| Node.js v20+ | [nodejs.org](https://nodejs.org) | `node --version` |
+| Node.js v22+ | [nodejs.org](https://nodejs.org) | `node --version` |
 | Firebase CLI | `npm i -g firebase-tools` | `firebase --version` |
+
+> Firebase 콘솔에서 **Firebase AI Logic (Gemini Developer API)**을 활성화해야 클라이언트 스트리밍 대화가 동작합니다. (선택) App Check 사용 시 `VITE_RECAPTCHA_ENTERPRISE_SITE_KEY`를 설정합니다.
 
 ---
 
 ## 🚀 배포 단계
 
 ```bash
-# 1. 빌드
+# 1. 정적 분석 및 프로덕션 빌드 (GitHub Actions CI와 동일)
+npm run lint
 npm run build
 
-# 2. 전체 배포
+# 2. 전체 배포 (Hosting · Firestore Rules · Cloud Functions v2)
 firebase deploy
 
 # 3. 개별 배포
 firebase deploy --only hosting
 firebase deploy --only firestore:rules
-firebase deploy --only storage
 firebase deploy --only functions
 ```
+
+`firebase.json`에는 `Strict-Transport-Security`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy` HTTP 보안 헤더와 `/assets/**` 장기 캐싱(`immutable`)이 포함되어 있습니다.
 
 ---
 
@@ -58,11 +62,11 @@ firebase deploy --only functions
 
 | 증상 | 원인 | 해결 |
 |:---|:---|:---|
-| `403 Forbidden` | API 키 무효 | Google AI Studio에서 키 재발급 |
-| `429 Resource Exhausted` | 할당량 초과 | 대기 또는 유료 전환 |
+| AI 호출 권한/초기화 오류 | Firebase AI Logic 미활성화 또는 App Check 토큰 불일치 | Firebase 콘솔에서 AI Logic 활성화 및 `VITE_GEMINI_MODEL` 확인 |
+| `429 Resource Exhausted` | 할당량 초과 | 대기 또는 Blaze 요금제 한도 확인 |
 | 빈 화면 (배포 후) | SPA 리라이트 미설정 | `firebase.json` rewrites 확인 |
 | Firestore 권한 오류 | Rules 미배포 | `firebase deploy --only firestore:rules` |
-| 이미지 업로드 실패 | Storage Rules 미배포 | `firebase deploy --only storage` |
+| 이미지 첨부 실패 | 압축 후 Data URL 450,000자 초과 또는 비이미지 파일 | 더 작은 래스터 이미지 선택 (`imageCompressor.ts` 자동 압축) |
 
 ---
 
