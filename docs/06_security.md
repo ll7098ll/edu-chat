@@ -134,28 +134,17 @@ service cloud.firestore {
 
 ---
 
-## 📦 Storage Security Rules
+## 🖼️ 채팅 이미지 압축 및 Firestore 검증 규칙
 
-```javascript
-rules_version = '2';
-service firebase.storage {
-  match /b/{bucket}/o {
-    match /chat_images/{roomId}/{studentId}/{imageId} {
-      allow read: if true;
-      allow write: if request.auth != null 
-                   && request.auth.uid == studentId
-                   && request.resource.size < 5 * 1024 * 1024     // 5MB 제한
-                   && request.resource.contentType.matches('image/.*');  // 이미지만
-    }
-  }
-}
-```
+현재 EduChat은 별도 Firebase Storage 버킷에 업로드하지 않고, `src/lib/imageCompressor.ts`(`compressImageForFirestore`)가 브라우저 Canvas에서 이미지를 JPEG Data URL(`<= 400,000`자)로 재인코딩하여 SVG 등 위험 포맷을 제거한 뒤 Firestore `rooms/{roomId}/messages` 문서의 `imageUrl` 필드에 저장합니다.
+
+`firestore.rules`는 `imageUrl` 필드를 아래 기준으로 강제 검증합니다 (`storage.rules`는 레거시 파일로 유지되며 `firebase.json` 배포 대상에서 제외됨):
 
 | 규칙 | 값 | 이유 |
 |:---|:---:|:---|
-| 📏 **파일 크기** | < 5MB | 대역폭 / 비용 제한 |
-| 📸 **파일 타입** | `image/*` | 이미지만 허용 (보안) |
-| 🌐 **읽기** | 모두 허용 | 채팅에서 이미지 표시 |
+| 📏 **최대 길이** | Data URL `<= 450,000`자 / HTTP(S) `<= 2,000`자 | Firestore 문서 1MB 제한 보호 및 대역폭 절감 |
+| 📸 **허용 형식** | `data:image/(jpeg\|jpg\|png\|webp\|gif);base64,...` | 래스터 이미지만 허용 (SVG/스크립트 삽입 차단) |
+| 🔐 **접근 범위** | 인증된 교사(방 소유자) 및 해당 방 익명 학생 | 비인증 외부 접근 차단 |
 
 ---
 
@@ -211,10 +200,9 @@ const normalized = message.replace(/[\s~!@#$%^&*()...]/g, "");
 
 | 항목 | 한도 | 보호 방법 |
 |:---|:---|:---|
-| 🤖 Gemini API | 무료 15 RPM | 경량 모델 (Flash Lite) + MINIMAL thinking |
-| 🗄️ Firestore | 읽기/쓰기 일일 한도 | onSnapshot으로 읽기 최소화 |
-| 📦 Storage | 5GB 무료 | 이미지 5MB 제한 |
-| ⚡ Functions | 동시 실행 제한 | 매 5번째 응답마다만 분석 |
+| 🤖 Firebase AI Logic (Gemini) | 모델별 할당량 | `gemini-3.5-flash-lite` 경량 모델 + `maxOutputTokens: 300` + App Check(선택) |
+| 🗄️ Firestore | 읽기/쓰기 일일 한도 | `onSnapshot` 구독 · 멀티탭 오프라인 캐싱 · 이미지 `<= 400KB` JPEG 압축 |
+| ⚡ Functions (Node 22) | 동시 실행 제한 | 매 5번째 응답마다만 목표 분석 |
 | 💵 전체 | Firebase 예산 알림 | 예산 초과 시 이메일 알림 설정 권장 |
 
 ---

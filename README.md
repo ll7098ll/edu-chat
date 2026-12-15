@@ -21,7 +21,7 @@
   <tr>
     <td width="50%" valign="top">
       <img src="./docs/assets/icons/f1.svg" width="32" align="left" hspace="10" alt="교실 안전 가드레일 & 소크라테스식 AI 튜터" />
-      <strong>교실 안전 가드레일 & 소크라테스식 AI 튜터</strong><br/><br/>
+      <strong>교실 안전 가드레일 &amp; 소크라테스식 AI 튜터</strong><br/><br/>
       정답을 바로 알려주기보다 단계적 발문으로 사고를 이끄는 교육용 프롬프트와 안전 필터링을 적용했습니다.
     </td>
     <td width="50%" valign="top">
@@ -32,14 +32,14 @@
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="./docs/assets/icons/f3.svg" width="32" align="left" hspace="10" alt="Firebase Cloud Functions 보안 API 프록시" />
-      <strong>Firebase Cloud Functions 보안 API 프록시</strong><br/><br/>
-      API 키를 클라이언트에 노출하지 않고 <code>functions/</code> 서버리스 계층에서 안전하게 Gemini 추론과 사용량을 제어합니다.
+      <img src="./docs/assets/icons/f3.svg" width="32" align="left" hspace="10" alt="Firebase AI Logic & Cloud Functions 보안 아키텍처" />
+      <strong>Firebase AI Logic &amp; Cloud Functions 보안 계층</strong><br/><br/>
+      클라이언트에 Gemini API 키를 노출하지 않고 <code>firebase/ai</code>(Firebase AI Logic)와 App Check, <code>functions/</code> 서버리스 계층으로 안전하게 추론·분석합니다.
     </td>
     <td width="50%" valign="top">
       <img src="./docs/assets/icons/f4.svg" width="32" align="left" hspace="10" alt="Zustand 상태 관리 & 풍부한 운영 문서" />
-      <strong>Zustand 상태 관리 & 풍부한 운영 문서</strong><br/><br/>
-      실시간 대화 세션 관리, 교사 학급 모니터링 뷰, 12종 이상의 아키텍처·보안 문서를 체계적으로 갖추고 있습니다.
+      <strong>Zustand 상태 관리 &amp; 풍부한 운영 문서</strong><br/><br/>
+      실시간 대화 세션 관리, 교사 학급 모니터링 뷰, 14종 이상의 아키텍처·보안 문서를 체계적으로 갖추고 있습니다.
     </td>
   </tr>
 </table>
@@ -104,7 +104,7 @@
 ┌─────────────────────────────────────────────────────────────┐
 │  🚀 즉시 입장           │  코드 입력 → 닉네임 → 바로 학습 시작     │
 │  💬 AI 튜터 대화        │  소크라테스식 1:1 대화로 깊은 학습        │
-│  🖼️ 이미지 첨부         │  사진·스크린샷 첨부 멀티모달 질문         │
+│  🖼️ 이미지 첨부         │  사진·스크린샷 JPEG 압축 후 멀티모달 질문 │
 │  💡 힌트 요청           │  막힐 때 AI에게 힌트 요청                │
 │  🆘 도움 요청           │  교사에게 도움 필요 신호 전송             │
 │  📈 학습 진행률         │  학습목표 달성도 실시간 확인              │
@@ -119,28 +119,28 @@
 graph TB
     subgraph Client["🖥️ Client (React SPA)"]
         TUI["👨‍🏫 교사 대시보드"]
-        SUI["👩‍🎓 학생 채팅"]
+        SUI["👩‍🎓 학생 채팅<br/>(Canvas JPEG 이미지 압축)"]
     end
 
     subgraph Firebase["☁️ Firebase Platform"]
         Auth["🔐 Firebase Auth<br/>(Google + Anonymous)"]
-        FS["🗄️ Cloud Firestore<br/>(실시간 DB)"]
-        Storage["📦 Firebase Storage<br/>(이미지 저장)"]
-        Hosting["🌐 Firebase Hosting<br/>(SPA 배포)"]
-        CF["⚡ Cloud Functions v2<br/>(서버 로직)"]
+        AppCheck["🛡️ Firebase App Check<br/>(reCAPTCHA Enterprise, 선택)"]
+        FS["🗄️ Cloud Firestore<br/>(실시간 DB · 압축 이미지 Data URL)"]
+        Hosting["🌐 Firebase Hosting<br/>(SPA 배포 · HTTP 보안 헤더)"]
+        CF["⚡ Cloud Functions v2 (Node 22)<br/>(목표 분석 · 문맥 감시 · 세션 리포트)"]
     end
 
     subgraph AI["🤖 AI Engine"]
-        Gemini["✨ Gemini 3.1 Flash Lite<br/>(@google/genai SDK)"]
+        AILogic["✨ Firebase AI Logic<br/>(firebase/ai · gemini-3.5-flash-lite)"]
     end
 
     TUI -->|Google 로그인| Auth
     SUI -->|익명 로그인| Auth
+    Client -.->|토큰 검증| AppCheck
     TUI -->|방 CRUD, 모니터링| FS
-    SUI -->|메시지 저장/구독| FS
-    SUI -->|이미지 업로드| Storage
-    SUI -->|스트리밍 대화| Gemini
-    CF -->|학습목표 분석| Gemini
+    SUI -->|메시지·압축 이미지 저장/구독| FS
+    SUI -->|스트리밍 대화| AILogic
+    CF -->|학습목표·문맥·리포트 분석| AILogic
     CF -->|세션 리포트| FS
     Hosting -->|정적 배포| Client
 ```
@@ -152,17 +152,17 @@ sequenceDiagram
     participant S as 👩‍🎓 학생
     participant C as 💻 클라이언트
     participant F as 🗄️ Firestore
-    participant G as 🤖 Gemini AI
+    participant G as 🤖 Firebase AI Logic (Gemini)
     participant T as 👨‍🏫 교사
 
-    S->>C: 메시지 입력
-    C->>C: 1단계: 금칙어 필터링
+    S->>C: 메시지 (+ 선택 이미지) 입력
+    C->>C: 1단계: 금칙어 필터링 & 이미지 JPEG 압축
     alt 금칙어 감지
         C-->>S: ⚠️ 경고 메시지
     else 통과
-        C->>F: 학생 메시지 저장
+        C->>F: 학생 메시지 (+ 압축 이미지 Data URL) 저장
         F-->>T: 실시간 모니터링 업데이트
-        C->>G: Gemini API 스트리밍 호출
+        C->>G: Firebase AI Logic 스트리밍 호출
         G-->>C: AI 응답 스트리밍
         C-->>S: AI 응답 실시간 렌더링
         C->>F: AI 응답 저장
@@ -178,16 +178,16 @@ sequenceDiagram
 
 | 도구 | 최소 버전 | 용도 |
 |:---:|:---:|:---|
-| 📦 Node.js | `v20+` | 런타임 |
+| 📦 Node.js | `v22+` | 프론트엔드 빌드 및 Cloud Functions v2 런타임 |
 | 📋 npm | `v10+` | 패키지 매니저 |
 | 🔥 Firebase CLI | `v13+` | 배포 도구 |
-| 🔑 Google 계정 | — | Firebase 프로젝트 접근 |
+| 🔑 Google 계정 | — | Firebase 프로젝트 및 Firebase AI Logic 활성화 |
 
 ### 1️⃣ 클론 및 설치
 
 ```bash
 # 저장소 클론
-git clone https://github.com/your-username/edu-chat.git
+git clone https://github.com/ll7098ll/edu-chat.git
 cd edu-chat
 
 # 의존성 설치
@@ -196,7 +196,7 @@ npm install
 
 ### 2️⃣ 환경 변수 설정
 
-프로젝트 루트에 `.env` 파일을 생성합니다:
+프로젝트 루트에 `.env` 파일을 생성합니다 (클라이언트에 Gemini API 키를 넣지 않고 **Firebase AI Logic**을 사용합니다):
 
 ```env
 # Firebase 설정
@@ -206,13 +206,13 @@ VITE_FIREBASE_PROJECT_ID="your-project-id"
 VITE_FIREBASE_STORAGE_BUCKET="your-project.firebasestorage.app"
 VITE_FIREBASE_MESSAGING_SENDER_ID="your-sender-id"
 VITE_FIREBASE_APP_ID="your-app-id"
-VITE_FIREBASE_MEASUREMENT_ID="your-measurement-id"
 
-# Gemini AI
-VITE_GEMINI_API_KEY="your-gemini-api-key"
+# (선택) Gemini 모델 오버라이드 — 기본값: gemini-3.5-flash-lite
+VITE_GEMINI_MODEL="gemini-3.5-flash-lite"
+
+# (선택) Firebase App Check (reCAPTCHA Enterprise 사이트 키)
+VITE_RECAPTCHA_ENTERPRISE_SITE_KEY="your-recaptcha-enterprise-site-key"
 ```
-
-> 💡 **Tip**: `.env.example` 파일을 참고하세요.
 
 ### 3️⃣ 개발 서버 실행
 
@@ -222,13 +222,14 @@ npm run dev
 
 브라우저에서 `http://localhost:5173` 접속
 
-### 4️⃣ 프로덕션 빌드 & 배포
+### 4️⃣ 린트 · 프로덕션 빌드 & 배포
 
 ```bash
-# 빌드
+# 정적 분석 및 빌드
+npm run lint
 npm run build
 
-# Firebase 배포
+# Firebase 배포 (Hosting · Firestore Rules · Cloud Functions)
 firebase deploy
 ```
 
@@ -242,13 +243,13 @@ firebase deploy
 |:---|:---:|:---|
 | ⚛️ React | `19.2` | UI 프레임워크 |
 | 📘 TypeScript | `6.0` | 타입 안전성 |
-| ⚡ Vite | `8.0` | 빌드 도구 + HMR |
+| ⚡ Vite | `8.4` | 빌드 도구 + HMR + Rolldown 번들 분할 |
 | 🎨 Tailwind CSS | `4.2` | 유틸리티 CSS |
-| 🧩 shadcn/ui | `4.6` | UI 컴포넌트 라이브러리 |
+| 🧩 shadcn/ui & Base UI | `1.4` | UI 컴포넌트 프리미티브 |
 | 🐻 Zustand | `5.0` | 전역 상태 관리 |
 | 🧭 React Router | `7.14` | SPA 라우팅 |
-| 📊 Recharts | `3.8` | 데이터 시각화 차트 |
-| 📝 react-markdown | `10.1` | 마크다운 렌더링 |
+| 📊 Recharts & d3-cloud | `3.11` | 데이터 시각화 차트 · 워드클라우드 |
+| 📝 react-markdown & KaTeX | `10.1` | 마크다운 및 LaTeX 수식 렌더링 |
 | 📸 qr.js | `0.0` | 커스텀 QR코드 생성 (React 19 호환) |
 | 🔔 Sonner | `2.0` | 토스트 알림 |
 
@@ -257,18 +258,18 @@ firebase deploy
 | 기술 | 용도 |
 |:---|:---|
 | 🔥 Firebase Auth | 인증 (Google + Anonymous) |
-| 🗄️ Cloud Firestore | 실시간 NoSQL 데이터베이스 |
-| 📦 Firebase Storage | 이미지 파일 저장 |
-| 🌐 Netlify / Firebase | SPA 정적 배포 |
-| ⚡ Cloud Functions v2 | 서버사이드 로직 |
+| 🗄️ Cloud Firestore | 실시간 NoSQL 데이터베이스 · 압축 이미지 Data URL 저장 · 멀티탭 오프라인 캐싱 |
+| 🛡️ Firebase App Check | reCAPTCHA Enterprise 기반 클라이언트 무결성 보호 (선택) |
+| 🌐 Firebase Hosting / Netlify | SPA 정적 배포 · HTTP 보안 헤더(`HSTS`, `X-Frame-Options` 등) 및 에셋 캐싱 |
+| ⚡ Cloud Functions v2 (Node 22) | 학습목표 분석(`analyzeGoals`), 문맥 감시(`contextModeration`), 세션 리포트(`sessionReport`) |
 
 ### AI & 분석
 
 | 기술 | 모델 | 용도 |
 |:---|:---:|:---|
-| 🤖 `@google/genai` SDK | `gemini-3.1-flash-lite` | 소크라테스식 AI 튜터 |
-| 🧠 Thinking Config | `MINIMAL` | 경량 추론 모드 |
-| 📄 html2canvas + jspdf | — | PDF 리포트 생성 |
+| 🤖 Firebase AI Logic (`firebase/ai`) | `gemini-3.5-flash-lite` (기본, `VITE_GEMINI_MODEL`로 변경 가능) | 클라이언트 API 키 노출 없는 소크라테스식 AI 튜터 스트리밍 |
+| ⚡ `@google/genai` (Functions v2) | 서버사이드 분석 | Cloud Functions 목표 달성도·문맥 안전·리포트 생성 |
+| 📄 jsPDF | `4.2` | PDF 리포트 생성 |
 
 ---
 
@@ -276,19 +277,20 @@ firebase deploy
 
 ```
 edu-chat/
-├── 📄 .env                          # 환경 변수 (API 키 등)
-├── 📄 firebase.json                 # Firebase 배포 설정
-├── 📄 firestore.rules               # Firestore 보안 규칙
-├── 📄 storage.rules                 # Storage 보안 규칙
+├── 📄 .github/workflows/ci.yml      # GitHub Actions 린트 · 빌드 검증 CI
+├── 📄 firebase.json                 # Firebase Hosting(보안 헤더·캐싱) · Firestore · Functions 설정
+├── 📄 firestore.rules               # Firestore 보안 규칙 (압축 이미지 Data URL 크기/형식 검증 포함)
+├── 📄 storage.rules                 # (레거시) 기존 Storage 보안 규칙
+├── 📄 netlify.toml                  # Netlify 배포 설정
 ├── 📄 package.json                  # 의존성 및 스크립트
-├── 📄 vite.config.ts                # Vite 빌드 설정
+├── 📄 vite.config.ts                # Vite 8 + Rolldown 번들 코드 분할 설정
 ├── 📄 tsconfig.json                 # TypeScript 설정
 │
 ├── 📂 src/                          # ── 소스 코드 루트 ──
 │   ├── 📄 main.tsx                  # 앱 진입점
 │   ├── 📄 App.tsx                   # 라우팅 + Provider 구성
-│   ├── 📄 index.css                 # 전역 스타일 + 디자인 토큰
-│   ├── 📄 App.css                   # 앱 전용 스타일
+│   ├── 📄 index.css                 # 전역 스타일 + 동적 OKLCH 테마 토큰
+│   ├── 📄 shadcn-tailwind.css       # shadcn/ui Tailwind 스타일
 │   │
 │   ├── 📂 pages/                    # ── 페이지 컴포넌트 (라우트 1:1) ──
 │   │   ├── 📄 Landing.tsx           #   / — 랜딩 페이지
@@ -300,29 +302,33 @@ edu-chat/
 │   │   └── 📄 StudentChat.tsx       #   /chat/:roomId — 학생 AI 채팅
 │   │
 │   ├── 📂 components/               # ── 재사용 컴포넌트 ──
-│   │   ├── 📂 ui/                   #   shadcn/ui 기반 (17개)
-│   │   │   ├── button, card, dialog, input, badge, tabs ...
-│   │   │   └── chart, progress, scroll-area, tooltip ...
-│   │   └── 📂 shared/               #   앱 공통 컴포넌트
-│   │       ├── 📄 Navbar.tsx        #     상단 내비게이션 바
-│   │       ├── 📄 LoadingSpinner.tsx #    로딩 인디케이터
-│   │       └── 📄 RoleGuard.tsx     #     역할 기반 접근 제어
+│   │   ├── 📂 chat/                 #   채팅 말풍선, AI 아바타, 추천 칩, 마이크로 로드맵
+│   │   ├── 📂 dashboard/            #   LiveStudentCard, BentoGrid, WordCloud, StatsOverview
+│   │   ├── 📂 effects/              #   AuroraBackground, CircularProgress, ConfettiEffect
+│   │   ├── 📂 ui/                   #   shadcn/ui + Base UI 기반 컴포넌트
+│   │   └── 📂 shared/               #   Navbar, LoadingSpinner, RoleGuard, QRCodeSVG, ShareDialog
 │   │
 │   ├── 📂 stores/                   # ── Zustand 전역 상태 ──
 │   │   ├── 📄 authStore.ts          #   인증 상태 + 로그인/로그아웃
 │   │   ├── 📄 roomStore.ts          #   방 CRUD + 학생 관리
-│   │   └── 📄 chatStore.ts          #   AI 채팅 + 메시지 관리
+│   │   └── 📄 chatStore.ts          #   AI 채팅 + 메시지·이미지 압축 전송 관리
 │   │
 │   ├── 📂 repositories/             # ── Repository 패턴 (데이터 접근) ──
 │   │   ├── 📄 messageRepository.ts  #   메시지 CRUD + 실시간 구독
 │   │   └── 📄 roomRepository.ts     #   방 + 학생 CRUD + 구독
 │   │
 │   ├── 📂 lib/                      # ── 유틸리티 & 설정 ──
-│   │   ├── 📄 firebase.ts           #   Firebase 초기화 (App/Auth/DB/Storage)
-│   │   ├── 📄 ai.ts                 #   Gemini AI Singleton Factory
-│   │   ├── 📄 prompts.ts            #   시스템 프롬프트 빌더 (Strategy 패턴)
+│   │   ├── 📂 ai/                   #   AI 어댑터 인터페이스(aiAdapter.ts) & GeminiAdapter
+│   │   ├── 📄 firebase.ts           #   Firebase 초기화 (App/AppCheck/Auth/Firestore 멀티탭 캐싱)
+│   │   ├── 📄 ai.ts                 #   Firebase AI Logic Singleton Factory (`gemini-3.5-flash-lite`)
+│   │   ├── 📄 imageCompressor.ts    #   Firestore 저장용 Canvas JPEG 이미지 압축 (`<= 400KB`)
+│   │   ├── 📄 prompts.ts            #   시스템 프롬프트 빌더 (7종 페르소나 Strategy 패턴)
 │   │   ├── 📄 bannedWords.ts        #   금칙어 필터링 + 룸코드 생성
 │   │   ├── 📄 roomDraft.ts          #   방 생성 임시저장 (localStorage)
+│   │   ├── 📄 goalEvaluator.ts      #   학습목표 도달도 평가 유틸리티
+│   │   ├── 📄 sentimentAnalyzer.ts  #   감정 상태 분석 유틸리티
+│   │   ├── 📄 sessionSummary.ts     #   세션 요약 생성 유틸리티
+│   │   ├── 📄 theme.ts              #   교실별 OKLCH 동적 테마 적용
 │   │   └── 📄 utils.ts              #   기타 유틸리티
 │   │
 │   ├── 📂 providers/                # ── React Context Provider ──
@@ -331,9 +337,9 @@ edu-chat/
 │   └── 📂 types/                    # ── TypeScript 타입 정의 ──
 │       └── 📄 index.ts              #   전체 도메인 타입 (Room, Student, Message...)
 │
-├── 📂 functions/                    # ── Cloud Functions v2 ──
-│   ├── 📂 src/                      #   서버 로직 소스
-│   ├── 📄 package.json              #   Functions 의존성
+├── 📂 functions/                    # ── Cloud Functions v2 (Node 22) ──
+│   ├── 📂 src/                      #   analyzeGoals.ts, contextModeration.ts, sessionReport.ts
+│   ├── 📄 package.json              #   Functions 의존성 (`@google/genai`, `firebase-functions` v7)
 │   └── 📄 tsconfig.json             #   Functions TS 설정
 │
 ├── 📂 docs/                         # ── 프로젝트 문서 ──
@@ -365,7 +371,7 @@ EduChat의 아키텍처 설계, 보안 규칙, 사용자 경험 및 동기화 �
 | :--- | :---: | :--- |
 | **[01. 시스템 아키텍처](./docs/01_architecture.md)** | 📐 `Architecture` | 클라이언트 레이어 계층, 비동기 데이터 흐름, Mermaid 설계도 |
 | **[02. 데이터 모델](./docs/02_data_model.md)** | 🗄️ `Data Schema` | Firestore 컬렉션 스키마, 인덱스 구성, 데이터 비정규화 전략 |
-| **[03. API 및 서버 설계](./docs/03_api_design.md)** | ⚡ `API & Functions` | Gemini 3.1 SDK 활용 및 Cloud Functions v2 서버리스 구조 설계 |
+| **[03. API 및 서버 설계](./docs/03_api_design.md)** | ⚡ `API & Functions` | Firebase AI Logic(`gemini-3.5-flash-lite`) 및 Cloud Functions v2(Node 22) 서버리스 구조 설계 |
 | **[07. 핵심 디자인 패턴](./docs/07_design_patterns.md)** | 🧩 `Design Patterns` | Repository, Strategy, Singleton, Observer 등 디자인 패턴 실증 |
 
 ---
@@ -376,7 +382,7 @@ EduChat의 아키텍처 설계, 보안 규칙, 사용자 경험 및 동기화 �
 | 문서명 | 아이콘/키워드 | 핵심 주제 |
 | :--- | :---: | :--- |
 | **[05. AI 프롬프트 설계](./docs/05_ai_prompts.md)** | 🤖 `Tutor Prompts` | 7종 페르소나별 시스템 프롬프트 및 Socratic 대화 제약 설계 |
-| **[06. 보안 계층 설계](./docs/06_security.md)** | 🔐 `DB & Auth Security` | Firestore Security Rules, Storage 규칙, 금칙어 2단계 필터링 |
+| **[06. 보안 계층 설계](./docs/06_security.md)** | 🔐 `DB & Auth Security` | Firestore Security Rules(이미지 Data URL 검증), App Check, 금칙어 2단계 필터링 |
 
 ---
 
@@ -396,10 +402,10 @@ EduChat의 아키텍처 설계, 보안 규칙, 사용자 경험 및 동기화 �
 
 | 문서명 | 아이콘/키워드 | 핵심 주제 |
 | :--- | :---: | :--- |
-| **[08. 배포 가이드](./docs/08_deployment.md)** | 🚀 `Deployment` | Firebase & Netlify 연동, 환경 변수 주입 및 CI/CD 인프라 |
+| **[08. 배포 가이드](./docs/08_deployment.md)** | 🚀 `Deployment` | Firebase Hosting(보안 헤더·캐싱) & Netlify 연동, CI/CD 인프라 |
 | **[12. 트러블슈팅 가이드](./docs/12_troubleshooting.md)** | 🛠️ `Troubleshoot` | React 19 호환 문제, 마크다운 렌더링 충돌, 에러 순화 대응기 |
-| **[13. 동기화/성능 분석 보고서](./docs/13_architecture_optimization_analysis.md)** | 📈 `Performance Audit` | **[NEW]** 데이터 꼬임 현상 원인 규명, 개인정보 SNIFFING 리스크 진단 |
-| **[14. 동기화/성능 개선 실증 보고서](./docs/14_optimization_walkthrough.md)** | 🏁 `Walkthrough` | **[NEW]** 슬라이딩 윈도우, 트랜잭션 Batch, 쿼리 격리 리팩토링 실증 |
+| **[13. 동기화/성능 분석 보고서](./docs/13_architecture_optimization_analysis.md)** | 📈 `Performance Audit` | 데이터 꼬임 현상 원인 규명, 개인정보 SNIFFING 리스크 진단 |
+| **[14. 동기화/성능 개선 실증 보고서](./docs/14_optimization_walkthrough.md)** | 🏁 `Walkthrough` | 슬라이딩 윈도우, 트랜잭션 Batch, 쿼리 격리 리팩토링 실증 |
 
 ---
 
@@ -409,7 +415,7 @@ EduChat의 아키텍처 설계, 보안 규칙, 사용자 경험 및 동기화 �
 | 문서명 | 아이콘/키워드 | 핵심 주제 |
 | :--- | :---: | :--- |
 | **[10. 상세 개발 로그](./docs/10_development_log.md)** | 🪵 `Dev Log` | 일자별 트러블슈팅 상세기록 및 실시간 모니터링 고도화 과정 |
-| **[변경 이력 (Changelog)](./docs/changelog.md)** | 📋 `Versions` | Phase 1부터 Phase 12까지 버전별 릴리즈 히스토리 및 개발 역사 |
+| **[변경 이력 (Changelog)](./docs/changelog.md)** | 📋 `Versions` | 초기 구축부터 Firebase AI Logic · Firestore 이미지 저장 전환까지 전체 릴리즈 히스토리 |
 
 ---
 

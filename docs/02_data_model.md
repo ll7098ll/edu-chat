@@ -243,7 +243,7 @@ interface Student {
 | `role` | `string` | ✅ | `student` / `assistant` / `system` |
 | `type` | `string` | ❌ | `quiz` / `system` (시스템 메시지용) |
 | `content` | `string` | ✅ | 메시지 본문 (마크다운 지원) |
-| `imageUrl` | `string` | ❌ | Firebase Storage 이미지 URL |
+| `imageUrl` | `string` | ❌ | Firestore 저장용 압축 JPEG Data URL (`<= 450,000`자) 또는 `http(s)` 이미지 URL |
 | `timestamp` | `Timestamp` | ✅ | 전송 시각 |
 | `flaggedWord` | `string` | ❌ | 감지된 금칙어 |
 | `isHint` | `boolean` | ❌ | 힌트 요청에 대한 응답인지 |

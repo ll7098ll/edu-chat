@@ -25,6 +25,22 @@
 
 > EduChat 프로젝트의 개발 히스토리를 Phase별로 기록합니다.
 
+## ✨ Phase 20 — Firebase AI Logic 전환, Firestore 압축 이미지 저장, 보안 헤더 및 CI 구축 (2026-12-08)
+
+### 🤖 Firebase AI Logic (`firebase/ai`) 및 최신 모델 전환
+- **클라이언트 API 키 노출 제거**: 프론트엔드 직접 `@google/genai` 호출과 `VITE_GEMINI_API_KEY` 의존을 제거하고, `firebase/ai` (`GoogleAIBackend`) 기반 **Firebase AI Logic** + 선택적 **App Check (`ReCaptchaEnterpriseProvider`)**로 전환했습니다 (`src/lib/ai.ts`, `src/lib/ai/geminiAdapter.ts`).
+- **최신 지원 모델 적용**: 기본 모델을 `gemini-3.5-flash-lite`로 업데이트하고 `VITE_GEMINI_MODEL` 환경 변수로 오버라이드할 수 있게 구성했습니다.
+
+### 🖼️ Firestore 기반 압축 이미지 저장 전환
+- **Firebase Storage 의존 제거**: `src/lib/imageCompressor.ts`(`compressImageForFirestore`)가 클라이언트 Canvas에서 이미지를 최대 400KB JPEG Data URL로 재인코딩해 SVG 등 위험 포맷을 제거하고 Firestore `messages.imageUrl`에 직접 저장하도록 전환했습니다.
+- **`firestore.rules` 및 `firebase.json` 정비**: `firestore.rules`에 래스터 이미지 Data URL(`<= 450,000`자) 검증을 추가하고, `firebase.json`에 HTTP 보안 헤더(`HSTS`, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`)와 `/assets/**` 장기 캐싱을 적용했습니다.
+
+### ⚙️ 런타임 · 번들 · CI 고도화
+- **Node 22 & Vite 8 번들 분할**: Cloud Functions v2 런타임을 Node 22로 업그레이드하고, `vite.config.ts`에 `firebase`, `charts`, `motion`, `markdown` 코드 분할 그룹을 구성했습니다.
+- **자동 검증 CI 추가**: `.github/workflows/ci.yml`로 ESLint 및 TypeScript/Vite 프로덕션 빌드 자동 검증을 구축하고 전체 린트 오류·경고 0건을 달성했습니다.
+
+---
+
 ## ✨ Phase 19 — Firestore Offline 멀티탭 캐싱 및 dynamic OKLCH 브랜드 테마 엔진 구축 완료 (2026-05-25)
 
 ### 🎨 런타임 dynamic OKLCH 브랜드 테마 전환 엔진 및 선택 UI
