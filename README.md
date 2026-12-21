@@ -7,7 +7,7 @@
 **초·중등 교실 안전 가드레일과 수식(KaTeX)·시각화·교사 관제를 통합한 AI 학습 대화 플랫폼**  
 *Classroom-Safe AI Learning Chat Platform with KaTeX, Guardrails & Teacher Controls*
 
-![React](https://img.shields.io/badge/React-19_TypeScript-3178C6?style=flat-square&logo=react&logoColor=61DAFB) ![Functions](https://img.shields.io/badge/Functions-Firebase_v7_Proxy-DD2C00?style=flat-square&logo=firebase&logoColor=white) ![AI_Tutor](https://img.shields.io/badge/AI_Tutor-Gemini_%26_KaTeX-0284C7?style=flat-square) [![CI](https://github.com/ll7098ll/edu-chat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ll7098ll/edu-chat/actions/workflows/ci.yml)
+![React](https://img.shields.io/badge/React-19_TypeScript-3178C6?style=flat-square&logo=react&logoColor=61DAFB) ![Functions](https://img.shields.io/badge/Functions-Firebase_v7_Proxy-DD2C00?style=flat-square&logo=firebase&logoColor=white) ![AI_Tutor](https://img.shields.io/badge/AI_Tutor-Gemini_%26_KaTeX-0284C7?style=flat-square) [![CI](https://github.com/ll7098ll/edu-chat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ll7098ll/edu-chat/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-0284C7?style=flat-square)](./LICENSE)
 
 [✨ 핵심 기능](#-핵심-기능) · [🔄 아키텍처](#-아키텍처-및-워크플로) · [🚀 빠른 시작](#-빠른-시작) · [📁 프로젝트 구조](#-프로젝트-구조) · [📚 상세 문서](#-문서-인덱스-documentation-hub)
 
@@ -451,7 +451,7 @@ graph LR
 
 ## 📜 라이선스
 
-이 프로젝트는 교육 목적으로 개발되었습니다.
+이 프로젝트는 교육 목적으로 개발되었으며 [MIT 라이선스](./LICENSE)에 따라 배포됩니다.
 
 ---
 
