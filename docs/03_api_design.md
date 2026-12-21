@@ -228,10 +228,9 @@ const copyToClipboard = async (text: string, type: "link" | "code") => {
 
 | # | 함수 | 트리거 | 입력 | 출력 |
 |:---:|:---|:---|:---|:---|
-| 1 | `analyzeLearningGoals` | `onDocumentCreated` (messages) | 최근 N개 메시지 | `students/{id}.goalProgress` 업데이트 |
-| 2 | `generateSessionReport` | `onDocumentUpdated` (rooms) | 전체 세션 데이터 | `rooms/{id}/report` 문서 생성 |
-| 3 | `checkBannedWordsAI` | `onCall` (HTTPS) | 메시지 + 문맥 | `{ isSafe, reason }` |
-| 4 | `updateRoomStats` | Firestore triggers | 학생/메시지 변경 | `rooms/{id}.stats` 업데이트 |
+| 1 | `analyzeLearningGoals` | `onDocumentCreated` (`rooms/{roomId}/messages/{messageId}`) | 학생 메시지 + 최근 5개 대화 (`@google/genai`, `gemini-2.5-flash`) | `students/{id}.goalProgress` 업데이트 |
+| 2 | `contextModeration` | `onDocumentCreated` (`rooms/{roomId}/messages/{messageId}`) | 학생 메시지 문맥 안전 검사 (`@google/genai`, `gemini-2.5-flash`) | 유해 시 학생 `flagged` 표시 및 알림 생성 |
+| 3 | `generateSessionReport` | `onDocumentUpdated` (`rooms/{roomId}`) | 방 `status` → `'ended'` 시 전체 학생·메시지 통계 집계 | `rooms/{id}/reports` 문서 생성 |
 
 ### 1️⃣ `analyzeLearningGoals`
 

@@ -7,7 +7,7 @@
 **초·중등 교실 안전 가드레일과 수식(KaTeX)·시각화·교사 관제를 통합한 AI 학습 대화 플랫폼**  
 *Classroom-Safe AI Learning Chat Platform with KaTeX, Guardrails & Teacher Controls*
 
-![React](https://img.shields.io/badge/React-19_TypeScript-3178C6?style=flat-square&logo=react&logoColor=61DAFB) ![Functions](https://img.shields.io/badge/Functions-Firebase_v7_Proxy-DD2C00?style=flat-square&logo=firebase&logoColor=white) ![AI_Tutor](https://img.shields.io/badge/AI_Tutor-Gemini_%26_KaTeX-0284C7?style=flat-square)
+![React](https://img.shields.io/badge/React-19_TypeScript-3178C6?style=flat-square&logo=react&logoColor=61DAFB) ![Functions](https://img.shields.io/badge/Functions-Firebase_v7_Proxy-DD2C00?style=flat-square&logo=firebase&logoColor=white) ![AI_Tutor](https://img.shields.io/badge/AI_Tutor-Gemini_%26_KaTeX-0284C7?style=flat-square) [![CI](https://github.com/ll7098ll/edu-chat/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ll7098ll/edu-chat/actions/workflows/ci.yml)
 
 [✨ 핵심 기능](#-핵심-기능) · [🔄 아키텍처](#-아키텍처-및-워크플로) · [🚀 빠른 시작](#-빠른-시작) · [📁 프로젝트 구조](#-프로젝트-구조) · [📚 상세 문서](#-문서-인덱스-documentation-hub)
 
@@ -20,7 +20,7 @@
 <table>
   <tr>
     <td width="50%" valign="top">
-      <img src="./docs/assets/icons/f1.svg" width="32" align="left" hspace="10" alt="교실 안전 가드레일 & 소크라테스식 AI 튜터" />
+      <img src="./docs/assets/icons/f1.svg" width="32" align="left" hspace="10" alt="교실 안전 가드레일 &amp; 소크라테스식 AI 튜터" />
       <strong>교실 안전 가드레일 &amp; 소크라테스식 AI 튜터</strong><br/><br/>
       정답을 바로 알려주기보다 단계적 발문으로 사고를 이끄는 교육용 프롬프트와 안전 필터링을 적용했습니다.
     </td>
@@ -32,14 +32,14 @@
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="./docs/assets/icons/f3.svg" width="32" align="left" hspace="10" alt="Firebase AI Logic & Cloud Functions 보안 아키텍처" />
+      <img src="./docs/assets/icons/f3.svg" width="32" align="left" hspace="10" alt="Firebase AI Logic &amp; Cloud Functions 보안 아키텍처" />
       <strong>Firebase AI Logic &amp; Cloud Functions 보안 계층</strong><br/><br/>
       클라이언트에 Gemini API 키를 노출하지 않고 <code>firebase/ai</code>(Firebase AI Logic)와 App Check, <code>functions/</code> 서버리스 계층으로 안전하게 추론·분석합니다.
     </td>
     <td width="50%" valign="top">
-      <img src="./docs/assets/icons/f4.svg" width="32" align="left" hspace="10" alt="Zustand 상태 관리 & 풍부한 운영 문서" />
+      <img src="./docs/assets/icons/f4.svg" width="32" align="left" hspace="10" alt="Zustand 상태 관리 &amp; 풍부한 운영 문서" />
       <strong>Zustand 상태 관리 &amp; 풍부한 운영 문서</strong><br/><br/>
-      실시간 대화 세션 관리, 교사 학급 모니터링 뷰, 14종 이상의 아키텍처·보안 문서를 체계적으로 갖추고 있습니다.
+      실시간 대화 세션 관리, 교사 학급 모니터링 뷰, 16종 이상의 아키텍처·보안·운영 문서를 체계적으로 갖추고 있습니다.
     </td>
   </tr>
 </table>
@@ -132,6 +132,7 @@ graph TB
 
     subgraph AI["🤖 AI Engine"]
         AILogic["✨ Firebase AI Logic<br/>(firebase/ai · gemini-3.5-flash-lite)"]
+        ServerGenAI["⚡ Google GenAI SDK<br/>(@google/genai · gemini-2.5-flash)"]
     end
 
     TUI -->|Google 로그인| Auth
@@ -140,8 +141,8 @@ graph TB
     TUI -->|방 CRUD, 모니터링| FS
     SUI -->|메시지·압축 이미지 저장/구독| FS
     SUI -->|스트리밍 대화| AILogic
-    CF -->|학습목표·문맥·리포트 분석| AILogic
-    CF -->|세션 리포트| FS
+    CF -->|학습목표·문맥 안전 분석| ServerGenAI
+    CF -->|세션 리포트 집계| FS
     Hosting -->|정적 배포| Client
 ```
 
